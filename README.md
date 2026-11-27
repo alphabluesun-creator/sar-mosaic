@@ -6,6 +6,7 @@ The videos play directly on that page (nothing to install, no account). Or open 
 
 - [One radar pass, north of the Saguenay to the St. Lawrence](https://alphabluesun-creator.github.io/sar-mosaic/videos/single-pass-saguenay-2026-11.mp4) (21 s)
 - [Lac Saint-Jean to Montréal](https://alphabluesun-creator.github.io/sar-mosaic/videos/lac-saint-jean-to-montreal-2026-11.mp4) (30 s)
+- [How each one sees: sunlight against the radar's own signal](https://alphabluesun-creator.github.io/sar-mosaic/videos/optical-vs-radar-cartoon-2026-11.mp4) (30 s, a cartoon; [without text](https://alphabluesun-creator.github.io/sar-mosaic/videos/optical-vs-radar-cartoon-2026-11-notext.mp4))
 - [Trois-Rivières](https://alphabluesun-creator.github.io/sar-mosaic/videos/trois-rivieres-2026-11.mp4) (30 s)
 
 Radar and optical, side by side: RADARSAT Constellation Mission (RCM) radar beside Sentinel-2 optical over
