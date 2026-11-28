@@ -1,0 +1,783 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAR Image Search</title>
+<meta name="description" content="Tap a place: the newest radar and optical images over it from ASF, ESA, NASA, Microsoft and the open SAR archives, searched by your browser with no server.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+/* A standalone page: every search goes from this browser straight to the provider (each one
+   answers web pages: CORS checked 2026-11-27). Nothing here talks to a server of ours. */
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --ink: #1b2230; --muted: #5d6676; --line: #dde1e7;
+  --accent: #1f5fbf; --accent-ink: #ffffff; --chip: #eef1f5; --chip-on: #dbe7fb;
+  --warn: #8a5a00; --warn-bg: #fff6df; --err: #b3261e; --ok: #1e7b3a;
+  --shadow: 0 1px 3px rgba(20, 30, 50, .08);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11151c; --panel: #181d26; --ink: #e5e9f0; --muted: #98a2b3; --line: #2a313d;
+    --accent: #6ea2ff; --accent-ink: #0d1320; --chip: #222937; --chip-on: #1f3558;
+    --warn: #f2c26b; --warn-bg: #2b2414; --err: #ff8a80; --ok: #6fd08c;
+    --shadow: none; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11151c; --panel: #181d26; --ink: #e5e9f0; --muted: #98a2b3; --line: #2a313d;
+  --accent: #6ea2ff; --accent-ink: #0d1320; --chip: #222937; --chip-on: #1f3558;
+  --warn: #f2c26b; --warn-bg: #2b2414; --err: #ff8a80; --ok: #6fd08c;
+  --shadow: none; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; }
+a { color: var(--accent); }
+header { display: flex; align-items: baseline; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+header h1 { font-size: 17px; margin: 0; }
+header .sub { color: var(--muted); font-size: 13px; }
+main { flex: 1; display: flex; min-height: 0; }
+#map { flex: 1 1 55%; min-height: 300px; }
+#panel { flex: 0 0 min(560px, 45%); overflow-y: auto; border-left: 1px solid var(--line); background: var(--panel); padding: 12px 16px 24px; }
+@media (max-width: 820px) {
+  main { flex-direction: column; }
+  #map { flex: 0 0 42vh; }
+  #panel { flex: 1 0 auto; border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+  body { height: auto; }
+}
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+label.f { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 2px; }
+input[type=number], input[type=date], input[type=password], select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+input[type=number] { width: 110px; }
+button { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--line); background: var(--chip); color: var(--ink); padding: 4px 10px; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button:disabled { opacity: .55; cursor: default; }
+button.link { border: 0; background: none; color: var(--accent); padding: 0; text-decoration: underline; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border-radius: 999px; padding: 2px 10px; font-size: 13px; background: var(--chip); border: 1px solid var(--line); }
+.chip.on { background: var(--chip-on); border-color: var(--accent); }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: 0; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.err { color: var(--err); }
+.note { background: var(--warn-bg); color: var(--warn); border-radius: 6px; padding: 6px 8px; font-size: 13px; }
+details.box { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin: 8px 0; }
+details.box > summary { cursor: pointer; font-weight: 600; }
+details.box p { margin: 6px 0; }
+.sec { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 12px; }
+.sec-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; }
+.fbtn { font-weight: 400; font-size: 12px; padding: 1px 8px; }
+.fpanel { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 6px 0; }
+.fgroup { margin-bottom: 6px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 8px; }
+figure.card { margin: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); box-shadow: var(--shadow); }
+figure.card:hover, figure.card.pinned { border-color: var(--accent); }
+.ql { display: block; aspect-ratio: 1 / 1; background: var(--chip); }
+.ql img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.qlnone { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--muted); font-size: 12px; }
+figcaption { padding: 6px 8px; font-size: 12px; overflow-wrap: anywhere; }
+figcaption b { font-size: 13px; }
+.files { list-style: none; padding: 0; margin: 4px 0 0; }
+.files li { margin: 2px 0; }
+footer { padding: 8px 16px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); background: var(--panel); }
+.leaflet-container { background: var(--bg); }
+</style>
+</head>
+<body>
+<header>
+  <h1>SAR Image Search</h1>
+  <span class="sub">Tap a place: the newest images over it, searched by your browser straight from each archive. No server in between.</span>
+</header>
+<main>
+  <div id="map" role="application" aria-label="map: tap to choose the place searched"></div>
+  <aside id="panel">
+    <div class="row">
+      <label class="f">latitude<input id="lat" type="number" step="0.0001" min="-90" max="90"></label>
+      <label class="f">longitude<input id="lon" type="number" step="0.0001" min="-180" max="180"></label>
+      <label class="f">per sensor<select id="nper"><option>3</option><option>5</option><option>10</option></select></label>
+      <button class="primary" id="go" onclick="searchAll()">Search</button>
+    </div>
+    <div class="row">
+      <label class="f">from (optional)<input id="from" type="date"></label>
+      <label class="f">to (optional)<input id="to" type="date"></label>
+      <span class="muted small" style="flex:1 1 180px">Empty dates: the last 60 days, then a year (three years when a mode is chosen) until enough are found.</span>
+    </div>
+    <div class="chips" id="sensors" aria-label="sensors searched"></div>
+
+    <details class="box" id="logins">
+      <summary>Downloads and logins</summary>
+      <p><b>NASA Earthdata</b> (Sentinel-1, NISAR, SWOT, MODIS/VIIRS files): nothing to enter here. The first download opens NASA's own sign-in page; sign in there once (a free account at <a href="https://urs.earthdata.nasa.gov/" target="_blank" rel="noopener">urs.earthdata.nasa.gov</a>).</p>
+      <p><b>Sentinel-2, Landsat</b>: open files, no login (Landsat links are signed by Microsoft's free token service as you open them).</p>
+      <p><b>ESA MAAP</b> (BIOMASS files): paste your MAAP <i>offline token</i> (from <a href="https://portal.maap.eo.esa.int/ini/services/auth/token/" target="_blank" rel="noopener">the MAAP portal</a>, an EO Sign In account). It goes only to ESA's sign-in service, which swaps it for a short-lived download token.</p>
+      <div class="row">
+        <input id="maap-token" type="password" autocomplete="off" placeholder="ESA MAAP offline token" style="flex:1 1 220px" aria-label="ESA MAAP offline token">
+        <label class="small"><input type="checkbox" id="maap-keep"> keep for this tab</label>
+      </div>
+      <p><b>EODMS</b> (RCM): this page can list RCM images only through EODMS's STAC catalogue, and cannot order. EODMS's ordering service refuses web pages, so order on <a href="https://www.eodms-sgdot.nrcan-rncan.gc.ca/index-en.html" target="_blank" rel="noopener">the EODMS website</a>.</p>
+    </details>
+
+    <div id="status" class="muted small">Tap the map, or type a latitude and longitude.</div>
+    <div id="results"></div>
+  </aside>
+</main>
+<footer>
+  Quick looks and files belong to their providers and are drawn straight from them: Copernicus Sentinel data (ESA), BIOMASS (ESA), NISAR (NASA/ISRO, ASF DAAC), SWOT (NASA/CNES, PO.DAAC), MODIS/VIIRS (NASA GIBS), Landsat (USGS, via Microsoft Planetary Computer), RADARSAT Constellation Mission Imagery © Government of Canada (RADARSAT is an official mark of the Canadian Space Agency; <a href="https://www.asc-csa.gc.ca/eng/satellites/radarsat/access-to-data/public-user-license-agreement.asp" target="_blank" rel="noopener">licence</a>). Base maps © OpenStreetMap contributors · Esri. Not endorsed by any of these providers.
+</footer>
+
+<script>
+"use strict";
+// ═════════════════════════════════════════════════════════════════════════════════════════════
+// A point search over several image archives, run by the browser alone (ported from a
+// server-side version). Every provider below answered a web page on another site when checked
+// (2026-11-27). EODMS's RAPI did not (no CORS header, preflight refused), so RCM is read from
+// EODMS's STAC catalogue, which was unavailable (503) when this was written: that part is
+// untested and says so when it fails.
+// ═════════════════════════════════════════════════════════════════════════════════════════════
+const ASF = "https://api.daac.asf.alaska.edu/services/search/param";
+const EARTH_SEARCH = "https://earth-search.aws.element84.com/v1/search";
+const CMR_STAC = "https://cmr.earthdata.nasa.gov/stac/ASF/search";
+const CMR_GRANULES = "https://cmr.earthdata.nasa.gov/search/granules.json";
+const PC_STAC = "https://planetarycomputer.microsoft.com/api/stac/v1/search";
+const PC_TOKEN = "https://planetarycomputer.microsoft.com/api/sas/v1/token/landsat-c2-l2";
+const GIBS = "https://wvs.earthdata.nasa.gov/api/v1/snapshot";
+const WORLDVIEW = "https://worldview.earthdata.nasa.gov/";
+const MAAP_STAC = "https://catalog.maap.eo.esa.int/catalogue/search";
+const MAAP_IAM = "https://iam.maap.eo.esa.int/realms/esa-maap/protocol/openid-connect/token";
+// ESA's PUBLIC client for the offline-token exchange, as printed in ESA's own MAAP guide
+// (docs.maap-project.org, "ESA BIOMASS Data Access"): not a secret of anyone's.
+const MAAP_CLIENT = {client_id: "offline-token", client_secret: "p1eL7uonXs6MDxtGbgKdPVRAmnGxHpVE"};
+const EODMS_STAC = "https://www.eodms-sgdot.nrcan-rncan.gc.ca/stac";
+const EODMS_SITE = "https://www.eodms-sgdot.nrcan-rncan.gc.ca/index-en.html";
+
+// ── small helpers ────────────────────────────────────────────────────────────────────────────
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private window: not kept */ } }};
+const isoDay = d => d.toISOString().slice(0, 10);
+const first = v => Array.isArray(v) ? v[0] : v;
+function fmtBytes(n) {
+  n = Number(n); if (!n) return "";
+  const u = ["B", "kB", "MB", "GB", "TB"]; let i = 0;
+  while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
+  return `${n.toFixed(n < 10 && i ? 1 : 0)} ${u[i]}`;
+}
+async function getJSON(url, opts = {}, ms = 60000) {
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms), host = new URL(url).host;
+  try {
+    const r = await fetch(url, {...opts, signal: ac.signal});
+    if (!r.ok) throw new Error(`${host} answered ${r.status}${r.status === 503 ? " (temporarily unavailable)" : ""}`);
+    return await r.json();
+  } catch (e) {
+    if (e.name === "AbortError") throw new Error(`${host} did not answer in ${ms / 1000} s`);
+    if (e instanceof TypeError) throw new Error(`${host} could not be reached (offline, or it refused this page)`);
+    throw e;
+  } finally { clearTimeout(t); }
+}
+const postJSON = (url, body, ms) => getJSON(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}, ms);
+async function pool(items, n, fn) {  // fn over items, n at a time, results in order
+  const out = new Array(items.length); let i = 0;
+  await Promise.all(Array.from({length: Math.min(n, items.length)}, async () => {
+    while (i < items.length) { const j = i++; out[j] = await fn(items[j], j); }
+  }));
+  return out;
+}
+
+// ── time windows: the drawer's widening search ──────────────────────────────────────────────
+function windowOf(days) { const t = new Date(); return [isoDay(new Date(t - days * 864e5)), isoDay(t)]; }
+function windowsFor(k, filtered) {
+  const f = $("#from").value, t = $("#to").value;
+  if (f || t) return [[f || "2014-01-01", t || isoDay(new Date())]];
+  const days = k === "modis" ? [10, 60] : filtered ? [60, 365, 1095] : [60, 365];
+  return days.map(windowOf);
+}
+async function widening(k, n, filtered, fn) {
+  let rows = [], used = null;
+  for (const [s, e] of windowsFor(k, filtered)) {
+    rows = await fn(s, e); used = [s, e];
+    if (rows.length >= n) break;
+  }
+  return {rows: rows.slice(0, n), window: used};
+}
+
+// ── mode filters per sensor ─────────────────────────────────────────────────────────────────
+const PASS = {key: "pass", label: "pass", options: [["ascending", "ascending"], ["descending", "descending"]]};
+const FILTERS = {
+  rcm: [
+    {key: "type", label: "product", options: [["SLC", "SLC (complex)"], ["MLC", "MLC (covariance)"], ["GRD", "GRD (detected)"]]},
+    {key: "mode", label: "beam mode", options: [["SC30", "ScanSAR 30 m"], ["SC50", "ScanSAR 50 m"], ["SC100", "ScanSAR 100 m"], ["SCLN", "ScanSAR low noise"], ["SCSD", "ship detection"], ["16M", "16 m"], ["5M", "5 m"], ["3M", "3 m"], ["QP", "quad-pol"], ["FSL", "spotlight"]]},
+    {key: "pol", label: "polarisation", options: [["CP", "compact (CH CV)"], ["HH+HV", "HH + HV"], ["VV+VH", "VV + VH"], ["HH", "HH"], ["VV", "VV"], ["QUAD", "quad"]]},
+    PASS],
+  s1: [
+    {key: "type", label: "product", options: [["BURST", "SLC burst (complex)"], ["GRD", "GRD (detected)"]]},
+    {key: "mode", label: "beam mode", options: [["IW", "IW"], ["EW", "EW"], ["SM", "stripmap"]]},
+    {key: "pol", label: "polarisation", options: [["VV+VH", "VV + VH"], ["HH+HV", "HH + HV"], ["VV", "VV"], ["HH", "HH"]]},
+    PASS],
+  s2: [{key: "cloud", label: "cloud at most", one: true, options: [["10", "10 %"], ["30", "30 %"], ["60", "60 %"], ["100", "any"]]}],
+  nisar: [
+    {key: "type", label: "product", options: [["GCOV", "GCOV (covariance)"], ["GSLC", "GSLC (complex, geocoded)"], ["RSLC", "RSLC (complex, radar)"], ["GUNW", "GUNW (interferogram)"]]},
+    {key: "maturity", label: "maturity", options: [["final", "final"], ["provisional", "provisional"], ["beta", "beta"]]},
+    PASS],
+  biomass: [
+    {key: "type", label: "product", options: [["DGM", "L1B detected (DGM)"], ["SCS", "L1A SLC (complex)"], ["STA", "L1C stack (coregistered)"], ["L2A", "L2A forest height / ground"]]},
+    PASS],
+  landsat: [
+    {key: "platform", label: "satellite", options: [["landsat-8", "Landsat 8"], ["landsat-9", "Landsat 9"]]},
+    {key: "cloud", label: "cloud at most", one: true, options: [["10", "10 %"], ["30", "30 %"], ["60", "60 %"], ["100", "any"]]}],
+  modis: [{key: "satellite", label: "satellite", options: [["terra", "Terra (MODIS)"], ["aqua", "Aqua (MODIS)"], ["noaa20", "NOAA-20 (VIIRS)"], ["noaa21", "NOAA-21 (VIIRS)"], ["snpp", "Suomi NPP (VIIRS)"]]}],
+  swot: [{key: "type", label: "product", options: [["raster100", "water raster 100 m"], ["raster250", "water raster 250 m"], ["pixc", "pixel cloud"], ["river", "river reaches"], ["lake", "lake observations"]]}],
+};
+const FALLBACK = {rcm: {type: ["SLC", "MLC", "GRD"]}, s1: {type: ["BURST"]}, s2: {cloud: ["60"]}, nisar: {type: ["GCOV"]},
+                  biomass: {type: ["DGM"]}, landsat: {cloud: ["60"]}, modis: {satellite: ["terra", "aqua"]}, swot: {type: ["raster100"]}};
+const pick = (flt, k, key) => (flt && flt[key] && flt[key].length) ? flt[key] : ((FALLBACK[k] || {})[key] || []);
+function keep(r, flt, fieldOf) {
+  for (const [key, vals] of Object.entries(flt || {})) {
+    const f = fieldOf[key];
+    if (f && vals.length && !vals.includes(String(r[f] == null ? "" : r[f]))) return false;
+  }
+  return true;
+}
+const newest = (a, b) => (String(b.date) + (b.time || "")).localeCompare(String(a.date) + (a.time || ""));
+function onePer(rows, key, rank) {  // one row per key (the lowest rank kept), newest first
+  const best = new Map();
+  for (const r of rows) {
+    const k = JSON.stringify(key(r));
+    if (!best.has(k) || rank(r) < rank(best.get(k))) best.set(k, r);
+  }
+  return [...best.values()].sort(newest);
+}
+function polCode(pols) {
+  if (typeof pols === "string") pols = pols.split(/[\s,+/]+/);
+  const s = new Set((pols || []).map(p => String(p).toUpperCase().trim()).filter(Boolean));
+  if (!s.size) return "";
+  if (["CH", "CV", "RH", "RV"].some(p => s.has(p))) return "CP";
+  if (s.size === 4) return "QUAD";
+  if (s.size === 2 && s.has("HH") && s.has("HV")) return "HH+HV";
+  if (s.size === 2 && s.has("VV") && s.has("VH")) return "VV+VH";
+  return [...s].sort().join("+");
+}
+function pointInRing(ring, lon, lat) {  // ring = [[lon, lat], …]
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+// ── the sensors ─────────────────────────────────────────────────────────────────────────────
+// Each: search(lon, lat, n, flt) → {rows, window}; a row carries date, time, quicklook, geometry
+// (GeoJSON, for the footprint), what (a few words) and files ([{label, href, size, how}]).
+const SENSORS = {};
+
+// Sentinel-1 (ASF): the burst over the point (complex) and/or the GRD frame (detected)
+SENSORS.s1 = {name: "Sentinel-1 (C-band, ASF)", colour: "#d4a72c", async search(lon, lat, n, flt) {
+  const types = pick(flt, "s1", "type"), modes = (flt || {}).mode || [], passes = (flt || {}).pass || [];
+  return widening("s1", n, !!flt, async (start, end) => {
+    const base = {platform: "SENTINEL-1", intersectsWith: `POINT(${lon} ${lat})`, start, end: `${end}T23:59:59Z`, maxResults: 250, output: "geojson"};
+    if (modes.length) base.beamMode = modes.join(",");
+    if (passes.length === 1) base.flightDirection = passes[0].toUpperCase();
+    const asf = async extra => (await getJSON(ASF + "?" + new URLSearchParams({...base, ...extra}))).features || [];
+    const [frames, bursts] = await Promise.all([asf({processingLevel: "GRD_HD,GRD_MD"}), types.includes("BURST") ? asf({processingLevel: "BURST"}) : []]);
+    const browse = {};
+    for (const f of frames) {
+      const p = f.properties, b = first(p.browse);
+      const k = `${String(p.startTime).slice(0, 10)}|${p.pathNumber}`;
+      if (b && !browse[k]) browse[k] = b;
+    }
+    const rows = new Map();
+    for (const f of bursts) {
+      const p = f.properties, day = String(p.startTime).slice(0, 10), path = p.pathNumber, pol = String(p.polarization || "");
+      const key = `BURST|${day}|${path}`;
+      if (!rows.has(key)) rows.set(key, {product: "BURST", date: day, time: String(p.startTime).slice(11, 19), relative_orbit: path,
+        flight_dir: String(p.flightDirection || "").toLowerCase(), mode: String(p.beamModeType || "IW").toUpperCase().slice(0, 2),
+        burst_id: (p.burst || {}).fullBurstID, pols: [], quicklook: browse[`${day}|${path}`] || null, geometry: f.geometry, files: []});
+      const r = rows.get(key);
+      if (pol && !r.pols.includes(pol)) r.pols.push(pol);
+      const parts = String(p.url || "").split("/");  // …/<scene>/IW1/VV/5.tiff
+      const tag = `${pol} ${parts[parts.length - 3] || ""} #${String(parts[parts.length - 1] || "").replace(/\.tiff$/, "")}`;
+      if (p.url) r.files.push({label: `${tag} SLC burst (GeoTIFF)`, href: p.url, size: p.bytes, how: "earthdata"});
+      for (const x of p.additionalUrls || []) r.files.push({label: `${tag} annotation (XML)`, href: x, how: "earthdata"});
+    }
+    if (types.includes("GRD")) for (const f of frames) {
+      const p = f.properties, day = String(p.startTime).slice(0, 10), key = `GRD|${day}|${p.pathNumber}`;
+      if (!rows.has(key)) rows.set(key, {product: "GRD", date: day, time: String(p.startTime).slice(11, 19), relative_orbit: p.pathNumber,
+        flight_dir: String(p.flightDirection || "").toLowerCase(), mode: String(p.beamModeType || "").toUpperCase(), scene_id: p.sceneName,
+        pols: String(p.polarization || "").split(/[+\s]+/).filter(Boolean), quicklook: first(p.browse) || null, geometry: f.geometry,
+        files: p.url ? [{label: "GRD product (zip)", href: p.url, size: p.bytes, how: "earthdata"}] : []});
+    }
+    const out = [];
+    for (const r of rows.values()) {
+      r.pol = polCode(r.pols); r.pass = r.flight_dir;
+      r.what = `${r.product === "GRD" ? "GRD" : "burst"} ${r.mode} ${r.pols.join("+")} ${r.flight_dir} · orbit ${r.relative_orbit}`;
+      if (keep(r, flt, {mode: "mode", pol: "pol", pass: "pass"})) out.push(r);
+    }
+    return out.sort(newest);
+  });
+}};
+
+// Sentinel-2 (Earth Search on AWS): one scene per pass, the clearest
+SENSORS.s2 = {name: "Sentinel-2 (optical, Earth Search)", colour: "#1e7b3a", async search(lon, lat, n, flt) {
+  const cloud = Number(pick(flt, "s2", "cloud")[0]);
+  return widening("s2", n, !!flt, async (start, end) => {
+    const d = await postJSON(EARTH_SEARCH, {collections: ["sentinel-2-l2a"], intersects: {type: "Point", coordinates: [lon, lat]},
+      datetime: `${start}T00:00:00Z/${end}T23:59:59Z`, query: {"eo:cloud_cover": {lte: cloud}}, limit: 100,
+      sortby: [{field: "properties.datetime", direction: "desc"}]});
+    const rows = (d.features || []).map(f => {
+      const p = f.properties || {}, a = f.assets || {};
+      const files = [];
+      if (a.visual) files.push({label: "true colour 10 m (GeoTIFF)", href: a.visual.href});
+      for (const [k, v] of Object.entries(a)) {
+        if (k === "visual" || !/image\/tiff/.test(v.type || "") || /-jp2$/.test(k)) continue;
+        files.push({label: `${k}${v.gsd ? ` ${v.gsd} m` : ""} (GeoTIFF)`, href: v.href});
+      }
+      const self = (f.links || []).find(l => l.rel === "self");
+      if (self) files.push({label: "STAC item (JSON)", href: self.href});
+      return {scene_id: f.id, date: String(p.datetime || "").slice(0, 10), time: String(p.datetime || "").slice(11, 19), cloud: p["eo:cloud_cover"],
+        quicklook: (a.thumbnail || {}).href || null, geometry: f.geometry, files,
+        what: `cloud ${p["eo:cloud_cover"] == null ? "?" : Number(p["eo:cloud_cover"]).toFixed(0)} % · tile ${String(p["grid:code"] || "").replace(/^MGRS-/, "") || f.id.split("_")[1] || ""}`};
+    });
+    return onePer(rows, r => r.date, r => r.cloud == null ? 101 : r.cloud);
+  });
+}};
+
+// NISAR (NASA's CMR STAC at ASF): GCOV unless another product is asked
+const NISAR_MATURITY = [["", "final"], ["_PROVISIONAL", "provisional"], ["_BETA", "beta"]];
+SENSORS.nisar = {name: "NISAR (L-band, ASF)", colour: "#c2410c", async search(lon, lat, n, flt) {
+  const prods = pick(flt, "nisar", "type"), mats = (flt || {}).maturity || NISAR_MATURITY.map(m => m[1]);
+  const box = [lon - 0.001, lat - 0.001, lon + 0.001, lat + 0.001].join(",");
+  return widening("nisar", n, !!flt, async (start, end) => {
+    const asks = [];
+    for (const prod of prods) for (const [suffix, maturity] of NISAR_MATURITY) if (mats.includes(maturity)) asks.push([prod, suffix, maturity]);
+    const lists = await Promise.all(asks.map(async ([prod, suffix, maturity]) => {
+      const coll = `NISAR_${prod === "RSLC" ? "L1" : "L2"}_${prod}${suffix}_V1_1`;
+      const d = await getJSON(CMR_STAC + "?" + new URLSearchParams({collections: coll, bbox: box, datetime: `${start}T00:00:00Z/${end}T23:59:59Z`, limit: 200}));
+      return (d.features || []).map(it => {
+        const f = it.id.split("_"), assets = Object.values(it.assets || {});
+        const pngs = assets.filter(a => String(a.href).startsWith("https") && String(a.href).endsWith(".png"));
+        const ql = (pngs.find(a => a.href.endsWith("_LATLON_thumbnail.png")) || pngs.find(a => (a.roles || []).includes("thumbnail")) || pngs.find(a => /browse/i.test(a.href)) || {}).href || null;
+        const files = assets.filter(a => String(a.href).startsWith("https") && /\.(h5|nc|tif|xml)$/i.test(a.href) && !(a.roles || []).includes("metadata"))
+          .map(a => ({label: `${a.href.split("/").pop().split(".").pop().toUpperCase()} product`, href: a.href, how: "earthdata"}));
+        const t = String(it.properties.datetime || it.properties.start_datetime || "");
+        return {scene_id: it.id, product: prod, maturity, date: t.slice(0, 10), time: t.slice(11, 19), track: f.length > 6 ? f[5] : null,
+          pass: {A: "ascending", D: "descending"}[f.length > 6 ? f[6] : ""] || "", quicklook: ql, geometry: it.geometry, files,
+          what: `${prod} ${maturity} · track ${f.length > 6 ? f[5] : "?"} ${f.length > 6 ? ({A: "asc", D: "desc"}[f[6]] || "") : ""}`};
+      });
+    }));
+    const rows = lists.flat().filter(r => keep(r, flt, {pass: "pass"}));
+    return onePer(rows, r => [r.date, r.track, r.product], r => r.quicklook ? 0 : 1);
+  });
+}};
+
+// BIOMASS (ESA MAAP STAC): P-band; none over North America or Europe (radar off there)
+const BIOMASS_PRODUCTS = {SCS: "BiomassLevel1a", DGM: "BiomassLevel1b", STA: "BiomassLevel1c", L2A: "BiomassLevel2a"};
+const biomassMasked = (lon, lat) => (lon >= -170 && lon <= -50 && lat >= 15 && lat <= 85) || (lon >= -25 && lon <= 45 && lat >= 34 && lat <= 72);
+SENSORS.biomass = {name: "BIOMASS (P-band, ESA)", colour: "#5b7a1e", async search(lon, lat, n, flt) {
+  const prods = pick(flt, "biomass", "type").filter(p => BIOMASS_PRODUCTS[p]);
+  const res = await widening("biomass", n, !!flt, async (start, end) => {
+    const lists = await Promise.all(prods.map(async prod => {
+      const d = await postJSON(MAAP_STAC, {collections: [BIOMASS_PRODUCTS[prod]], intersects: {type: "Point", coordinates: [lon, lat]},
+        datetime: `${start}T00:00:00Z/${end}T23:59:59Z`, limit: 100, sortby: [{field: "datetime", direction: "desc"}]});
+      return (d.features || []).map(f => {
+        const p = f.properties || {}, a = f.assets || {}, ptype = String(p["product:type"] || "");
+        const m = /^(S\d)_([A-Z]+)_+(\w+)$/.exec(ptype), t = String(p.datetime || p.start_datetime || "");
+        const self = ((f.links || []).find(l => l.rel === "self") || {}).href;
+        const ql = (a.quicklook_jpg || a.thumbnail || {}).href || null;
+        const files = [];
+        if ((a.product || {}).href) files.push({label: "whole product (zip, ESA MAAP login)", href: a.product.href, how: "maap", name: `${f.id}.zip`});
+        if (ql) files.push({label: "quick look (JPEG)", href: ql});
+        if (self) files.push({label: "STAC item (JSON)", href: self});
+        return {scene_id: f.id, product: prod, product_type: ptype, variant: m ? m[3] : "", kind: ptype.startsWith("FP_") ? ptype.split("_")[1] : "",
+          date: t.slice(0, 10), time: t.slice(11, 19), pass: String(p["sat:orbit_state"] || "").toLowerCase(),
+          phase: String(p["eofeos:mission_phase"] || "").toLowerCase(), quicklook: ql, geometry: f.geometry, files,
+          what: `${ptype} · ${String(p["sat:orbit_state"] || "")} · ${String(p["eofeos:mission_phase"] || "").toLowerCase()}`};
+      });
+    }));
+    const rows = lists.flat().filter(r => keep(r, flt, {pass: "pass"}));
+    return onePer(rows, r => [r.date, r.time.slice(0, 5), r.product, r.kind], r => (r.variant !== "1S" ? 2 : 0) + (r.quicklook ? 0 : 1));
+  });
+  if (!res.rows.length && biomassMasked(lon, lat)) res.note = "BIOMASS does not image North America or Europe (its radar is switched off there), so nothing is expected here.";
+  return res;
+}};
+
+// Landsat 8/9 (Microsoft Planetary Computer): one scene per pass, the clearest
+let PC_SAS = null;  // {token, until}
+async function pcToken() {
+  if (PC_SAS && PC_SAS.until > Date.now() + 60e3) return PC_SAS.token;
+  const d = await getJSON(PC_TOKEN);
+  PC_SAS = {token: d.token, until: Date.parse(d["msft:expiry"]) || Date.now() + 30 * 60e3};
+  return PC_SAS.token;
+}
+// Planetary Computer no longer puts rendered_preview in its search answers (2026-11-27); its
+// preview service still renders an item asked by name (its natural-colour Landsat recipe)
+const landsatPreview = id => "https://planetarycomputer.microsoft.com/api/data/v1/item/preview.png?" + new URLSearchParams([
+  ["collection", "landsat-c2-l2"], ["item", id], ["assets", "red"], ["assets", "green"], ["assets", "blue"], ["nodata", "0"],
+  ["color_formula", "gamma RGB 2.7, saturation 1.5, sigmoidal RGB 15 0.55"]]);
+SENSORS.landsat = {name: "Landsat 8/9 (30 m optical)", colour: "#2563a8", async search(lon, lat, n, flt) {
+  const cloud = Number(pick(flt, "landsat", "cloud")[0]), plats = (flt || {}).platform || ["landsat-8", "landsat-9"];
+  return widening("landsat", n, !!flt, async (start, end) => {
+    const d = await postJSON(PC_STAC, {collections: ["landsat-c2-l2"], limit: 100, intersects: {type: "Point", coordinates: [lon, lat]},
+      datetime: `${start}T00:00:00Z/${end}T23:59:59Z`, query: {"eo:cloud_cover": {lte: cloud}, platform: {in: plats}},
+      sortby: [{field: "datetime", direction: "desc"}]});
+    const rows = (d.features || []).map(f => {
+      const p = f.properties || {}, a = f.assets || {}, pv = (a.rendered_preview || {}).href || landsatPreview(f.id);
+      const files = [];
+      if (pv) files.push({label: "larger preview (PNG)", href: `${pv}&max_size=1600`});
+      for (const [k, v] of Object.entries(a)) if (/image\/tiff/.test(v.type || "")) files.push({label: `${k} (GeoTIFF)`, href: v.href, how: "pc"});
+      return {scene_id: f.id, date: String(p.datetime || "").slice(0, 10), time: String(p.datetime || "").slice(11, 19), cloud: p["eo:cloud_cover"],
+        platform: p.platform, quicklook: pv ? `${pv}&max_size=384` : null, geometry: f.geometry, files,
+        what: `${String(p.platform || "").replace("landsat-", "L")} · cloud ${p["eo:cloud_cover"] == null ? "?" : Number(p["eo:cloud_cover"]).toFixed(0)} %`};
+    });
+    return onePer(rows, r => r.date, r => r.cloud == null ? 101 : r.cloud);
+  });
+}};
+
+// MODIS / VIIRS (NASA CMR passes, GIBS's picture of the day)
+const DAILY = {terra: ["MOD02QKM", "MODIS_Terra_CorrectedReflectance_TrueColor", "Terra MODIS"],
+               aqua: ["MYD02QKM", "MODIS_Aqua_CorrectedReflectance_TrueColor", "Aqua MODIS"],
+               noaa20: ["VJ102IMG", "VIIRS_NOAA20_CorrectedReflectance_TrueColor", "NOAA-20 VIIRS"],
+               noaa21: ["VJ202IMG", "VIIRS_NOAA21_CorrectedReflectance_TrueColor", "NOAA-21 VIIRS"],
+               snpp: ["VNP02IMG", "VIIRS_SNPP_CorrectedReflectance_TrueColor", "Suomi NPP VIIRS"]};
+function gibs(layer, day, lon, lat, px = 384) {
+  const d = 0.45, dl = d / Math.max(Math.cos(lat * Math.PI / 180), 0.2);
+  return GIBS + "?" + new URLSearchParams({REQUEST: "GetSnapshot", TIME: day, CRS: "EPSG:4326", LAYERS: layer,
+    BBOX: `${(lat - d).toFixed(4)},${(lon - dl).toFixed(4)},${(lat + d).toFixed(4)},${(lon + dl).toFixed(4)}`, WRAP: "day", FORMAT: "image/jpeg", WIDTH: px, HEIGHT: px});
+}
+const cmrData = e => (e.links || []).filter(l => String(l.href || "").startsWith("https") && String(l.rel || "").endsWith("/data#"));
+SENSORS.modis = {name: "MODIS / VIIRS (daily, 250-375 m)", colour: "#0f8a8a", async search(lon, lat, n, flt) {
+  const sats = pick(flt, "modis", "satellite");
+  return widening("modis", n, false, async (start, end) => {
+    const lists = await Promise.all(sats.map(async sat => {
+      const [short, layer, label] = DAILY[sat];
+      const d = await getJSON(CMR_GRANULES + "?" + new URLSearchParams({short_name: short, point: `${lon},${lat}`, day_night_flag: "day",
+        temporal: `${start}T00:00:00Z,${end}T23:59:59Z`, sort_key: "-start_date", page_size: 60}));
+      return ((d.feed || {}).entry || []).map(e => {
+        const t = String(e.time_start || ""), day = t.slice(0, 10);
+        const wv = `${WORLDVIEW}?v=${lon - 1.5},${lat - 1},${lon + 1.5},${lat + 1}&t=${day}&l=${layer}`;
+        return {satellite: sat, date: day, time: t.slice(11, 19), quicklook: gibs(layer, day, lon, lat),
+          files: [{label: "Worldview (the day's picture)", href: wv}, ...cmrData(e).map(l => ({label: "swath granule (HDF/netCDF)", href: l.href, how: "earthdata"}))],
+          what: `${label} ${t.slice(11, 16)} UTC`};
+      });
+    }));
+    const best = new Map();  // one row per satellite and day, the latest pass
+    for (const r of lists.flat()) { const k = `${r.satellite}|${r.date}`; if (!best.has(k) || r.time > best.get(k).time) best.set(k, r); }
+    return [...best.values()].sort(newest);
+  });
+}};
+
+// SWOT (NASA CMR): each granule's own footprint is tested (CMR's point search returns the
+// date-line tiles, whose footprint is the whole globe)
+const SWOT_PRODUCTS = {raster100: ["SWOT_L2_HR_Raster_100m", "water raster 100 m"], raster250: ["SWOT_L2_HR_Raster_250m", "water raster 250 m"],
+                       pixc: ["SWOT_L2_HR_PIXC", "pixel cloud"], river: ["SWOT_L2_HR_RiverSP_reach", "river reaches"], lake: ["SWOT_L2_HR_LakeSP_obs", "lake observations"]};
+const SWOT_ID = /_(\d{3})_(\d{3})_([0-9A-Z]+)_(\d{8}T\d{6})_/;
+function cmrContains(e, lon, lat) {
+  for (const rings of e.polygons || []) {
+    const v = String(rings[0]).split(/\s+/).map(Number), ring = [];
+    for (let i = 0; i + 1 < v.length; i += 2) ring.push([v[i + 1], v[i]]);  // CMR writes lat lon
+    const xs = ring.map(p => p[0]);
+    if (ring.length >= 3 && Math.max(...xs) - Math.min(...xs) < 180 && pointInRing(ring, lon, lat)) return true;
+  }
+  for (const b of e.boxes || []) {
+    const [s, w, nn, ee] = String(b).split(/\s+/).map(Number);
+    if (ee - w < 180 && s <= lat && lat <= nn && w <= lon && lon <= ee) return true;
+  }
+  return false;
+}
+function cmrGeometry(e) {
+  const p = first(e.polygons || []);
+  if (!p) return null;
+  const v = String(p[0]).split(/\s+/).map(Number), ring = [];
+  for (let i = 0; i + 1 < v.length; i += 2) ring.push([v[i + 1], v[i]]);
+  return {type: "Polygon", coordinates: [ring]};
+}
+SENSORS.swot = {name: "SWOT (water heights, Ka-band)", colour: "#4338ca", async search(lon, lat, n, flt) {
+  const prods = pick(flt, "swot", "type");
+  async function granules(short, start, end) {
+    const out = [];
+    for (const [suffix, version] of [["_D", "D"], ["_2.0", "C"]]) {
+      const d = await getJSON(CMR_GRANULES + "?" + new URLSearchParams({short_name: short + suffix, point: `${lon},${lat}`,
+        temporal: `${start}T00:00:00Z,${end}T23:59:59Z`, sort_key: "-start_date", page_size: 200}));
+      for (const e of (d.feed || {}).entry || []) out.push([version, e]);
+    }
+    return out;
+  }
+  return widening("swot", n, !!flt, async (start, end) => {
+    const rows = new Map();
+    let passes = null;
+    if (prods.includes("river") || prods.includes("lake")) {
+      passes = new Set();
+      for (const [, e] of await granules(SWOT_PRODUCTS.pixc[0], start, end)) {
+        const m = SWOT_ID.exec(String(e.title || ""));
+        if (m && cmrContains(e, lon, lat)) passes.add(`${m[1]}|${m[2]}`);
+      }
+    }
+    for (const prod of prods) {
+      const [short, label] = SWOT_PRODUCTS[prod];
+      for (const [version, e] of await granules(short, start, end)) {
+        const title = String(e.title || e.producer_granule_id || ""), m = SWOT_ID.exec(title);
+        if (prod === "river" || prod === "lake") { if (!m || !passes.has(`${m[1]}|${m[2]}`)) continue; }
+        else if (!cmrContains(e, lon, lat)) continue;
+        const key = `${prod}|${m ? m[1] + "|" + m[2] : title}`;
+        if (rows.has(key)) continue;
+        const t = String(e.time_start || ""), size = Number(e.granule_size);
+        rows.set(key, {product: prod, date: t.slice(0, 10), time: t.slice(11, 19), quicklook: null, geometry: cmrGeometry(e),
+          files: cmrData(e).map(l => ({label: `${label} (netCDF/zip)`, href: l.href, how: "earthdata", size: size ? size * 1e6 : 0})),
+          what: `${label} · cycle ${m ? m[1] : "?"} pass ${m ? m[2] : "?"} · version ${version} · ${t.slice(11, 16)} UTC`});
+      }
+    }
+    return [...rows.values()].sort(newest);
+  });
+}};
+
+// RCM (EODMS STAC): EXPERIMENTAL. EODMS's search service (RAPI) does not answer web pages; its
+// STAC catalogue does (CORS: *) but was unavailable when this page was written, so the
+// collection is found by name and the item fields read the STAC way, untested against it.
+let EODMS_COLLECTIONS = null;
+const RCM_MODES = [["SCLN", "SCLN"], ["SCSD", "SCSD"], ["SC100", "SC100"], ["SC50", "SC50"], ["SC30", "SC30"], ["16M", "16M"], ["5M", "5M"], ["3M", "3M"], ["QP", "QP"], ["FSL", "FSL"]];
+SENSORS.rcm = {name: "RCM (C-band, EODMS)", colour: "#7b4fd0", async search(lon, lat, n, flt) {
+  if (!EODMS_COLLECTIONS) {
+    let d;
+    try { d = await getJSON(`${EODMS_STAC}/collections`, {}, 30000); }
+    catch (e) { throw new Error(`EODMS's STAC catalogue did not answer (${e.message}; it was down when this page was written, 2026-11-27). Search and order RCM on the EODMS website meanwhile.`); }
+    EODMS_COLLECTIONS = (d.collections || []).map(c => c.id).filter(id => /rcm/i.test(id) && !/ard/i.test(id));
+    if (!EODMS_COLLECTIONS.length) throw new Error("EODMS's STAC catalogue lists no RCM collection");
+  }
+  const types = pick(flt, "rcm", "type");
+  return widening("rcm", n, !!flt, async (start, end) => {
+    const d = await postJSON(`${EODMS_STAC}/search`, {collections: EODMS_COLLECTIONS, intersects: {type: "Point", coordinates: [lon, lat]},
+      datetime: `${start}T00:00:00Z/${end}T23:59:59Z`, limit: 200, sortby: [{field: "datetime", direction: "desc"}]});
+    const rows = (d.features || []).map(f => {
+      const p = f.properties || {}, a = f.assets || {}, title = String(p.title || f.id);
+      const beam = String(p["sar:instrument_mode"] || (/RCM\d_OK\d+_PK\d+_\d+_([A-Z0-9]+)_/.exec(title) || [])[1] || "").toUpperCase();
+      const type = String(p["sar:product_type"] || ["SLC", "MLC", "GRD"].find(t => title.toUpperCase().endsWith(t)) || "").toUpperCase();
+      const ql = (Object.values(a).find(x => (x.roles || []).some(r => r === "thumbnail" || r === "overview")) || {}).href || null;
+      const self = ((f.links || []).find(l => l.rel === "self") || {}).href;
+      const t = String(p.datetime || p.start_datetime || "");
+      const files = [{label: "order at the EODMS website", href: EODMS_SITE}];
+      if (self) files.push({label: "STAC item (JSON)", href: self});
+      return {scene_id: f.id, title, date: t.slice(0, 10), time: t.slice(11, 19), product_type: type,
+        mode: (RCM_MODES.find(([pre]) => beam.startsWith(pre)) || [, ""])[1], pol: polCode(p["sar:polarizations"] || ""),
+        pass: String(p["sat:orbit_state"] || "").toLowerCase(), quicklook: ql, geometry: f.geometry, files,
+        what: `${type} ${beam} ${polCode(p["sar:polarizations"] || "")} ${String(p["sat:orbit_state"] || "")}`};
+    });
+    return rows.filter(r => (!r.product_type || types.includes(r.product_type)) && keep(r, flt, {mode: "mode", pol: "pol", pass: "pass"})).sort(newest);
+  });
+}};
+
+const ORDER = ["rcm", "s1", "s2", "nisar", "biomass", "landsat", "modis", "swot"];
+// the RCM Public User License Agreement's credit, shown beside any RCM quick look
+const RCM_CREDIT = `RADARSAT Constellation Mission Imagery © Government of Canada (the year of each image). RADARSAT is an official mark of the Canadian Space Agency. Used under the <a href="https://www.asc-csa.gc.ca/eng/satellites/radarsat/access-to-data/public-user-license-agreement.asp" target="_blank" rel="noopener">RCM Public User License Agreement</a>.`;
+
+// ── downloads that need more than a link ────────────────────────────────────────────────────
+let MAAP = {access: null, until: 0, off: null};
+async function maapAccess() {
+  const off = $("#maap-token").value.trim();
+  if (!off) throw new Error("paste your ESA MAAP offline token under “Downloads and logins” first");
+  if (MAAP.access && MAAP.off === off && MAAP.until > Date.now() + 30e3) return MAAP.access;
+  const r = await fetch(MAAP_IAM, {method: "POST", body: new URLSearchParams({...MAAP_CLIENT, grant_type: "refresh_token", refresh_token: off, scope: "offline_access openid"})});
+  if (!r.ok) throw new Error(`ESA's sign-in refused the token (${r.status}): get a new one from the MAAP portal`);
+  const j = await r.json();
+  MAAP = {access: j.access_token, until: Date.now() + (j.expires_in || 300) * 1000, off};
+  return MAAP.access;
+}
+async function maapDownload(k, i, j, btn) {
+  const f = RESULTS[k].rows[i].files[j], out = btn.nextElementSibling;
+  let sink = null;
+  try {
+    // the save dialog first, while the click still counts as the person's
+    if (window.showSaveFilePicker) sink = await (await window.showSaveFilePicker({suggestedName: f.name})).createWritable();
+  } catch (e) { if (e.name === "AbortError") return; }
+  btn.disabled = true;
+  try {
+    out.textContent = " signing in…";
+    const tok = await maapAccess();
+    const r = await fetch(f.href, {headers: {Authorization: `Bearer ${tok}`}});
+    if (!r.ok) throw new Error(`ESA MAAP answered ${r.status}`);
+    const total = Number(r.headers.get("content-length")) || 0, reader = r.body.getReader(), parts = [];
+    let got = 0;
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      got += value.length;
+      if (sink) await sink.write(value); else parts.push(value);
+      out.textContent = ` ${fmtBytes(got)}${total ? ` of ${fmtBytes(total)}` : ""}`;
+    }
+    if (sink) await sink.close();
+    else {
+      const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(new Blob(parts)), download: f.name});
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
+    }
+    out.textContent = ` saved (${fmtBytes(got)})`;
+  } catch (e) {
+    out.textContent = ` ${e.message}`; out.className = "err small";
+    if (sink) try { await sink.abort(); } catch (x) { /* already closed */ }
+  }
+  btn.disabled = false;
+}
+async function pcOpen(k, i, j) {  // a Landsat file: signed with Microsoft's free token, then opened
+  const w = window.open("about:blank", "_blank");
+  try { const tok = await pcToken(); const href = RESULTS[k].rows[i].files[j].href; if (w) w.location = `${href}?${tok}`; else location.href = `${href}?${tok}`; }
+  catch (e) { if (w) w.close(); alert(e.message); }
+}
+
+// ── state, rendering ────────────────────────────────────────────────────────────────────────
+let POINT = null;
+const RESULTS = {};
+const FLT = {cur: store.get("sarsearch.filters", {}), defaults: store.get("sarsearch.defaults", {}), open: null};
+let ON = store.get("sarsearch.sensors", ORDER.filter(k => k !== "rcm")).filter(k => ORDER.includes(k));
+let ASK = 0;
+
+function sensorChips() {
+  $("#sensors").innerHTML = ORDER.map(k => `<button type="button" class="chip${ON.includes(k) ? " on" : ""}" aria-pressed="${ON.includes(k)}" onclick="toggleSensor('${k}')">`
+    + `<span class="sw" style="background:${SENSORS[k].colour}"></span>${esc(SENSORS[k].name.replace(/ \(.*\)$/, ""))}</button>`).join("");
+}
+function toggleSensor(k) {
+  ON = ON.includes(k) ? ON.filter(x => x !== k) : ORDER.filter(x => x === k || ON.includes(x));
+  store.set("sarsearch.sensors", ON);
+  sensorChips(); renderAll();
+  if (POINT && ON.includes(k) && !RESULTS[k]) runSensor(k);
+}
+function fltLabel(k, key, v) { const g = (FILTERS[k] || []).find(x => x.key === key), o = g && g.options.find(x => x[0] === v); return o ? o[1] : v; }
+function fltSummary(k) {
+  const f = FLT.cur[k] || {};
+  const parts = (FILTERS[k] || []).filter(g => (f[g.key] || []).length).map(g => f[g.key].map(v => g.key === "cloud" ? `cloud ≤ ${fltLabel(k, g.key, v)}` : fltLabel(k, g.key, v).replace(/ \(.*\)$/, "")).join("/"));
+  return parts.length ? parts.join(" · ") : "usual products";
+}
+function fltToggle(k) { FLT.open = FLT.open === k ? null : k; renderSection(k); }
+function fltChip(k, key, v) {
+  const g = FILTERS[k].find(x => x.key === key), f = (FLT.cur[k] = FLT.cur[k] || {}), on = (f[key] || []).includes(v);
+  f[key] = g.one ? (on ? [] : [v]) : on ? f[key].filter(x => x !== v) : [...(f[key] || []), v];
+  if (!f[key].length) delete f[key];
+  if (!Object.keys(f).length) delete FLT.cur[k];
+  store.set("sarsearch.filters", FLT.cur);
+  renderSection(k);
+}
+function fltSave(k) {
+  if (FLT.cur[k]) FLT.defaults[k] = JSON.parse(JSON.stringify(FLT.cur[k])); else delete FLT.defaults[k];
+  store.set("sarsearch.defaults", FLT.defaults); renderSection(k);
+}
+function fltReset(k) {
+  if (FLT.defaults[k]) FLT.cur[k] = JSON.parse(JSON.stringify(FLT.defaults[k])); else delete FLT.cur[k];
+  store.set("sarsearch.filters", FLT.cur); runSensor(k);
+}
+function fltPanel(k) {
+  const f = FLT.cur[k] || {};
+  return `<div class="fpanel">` + (FILTERS[k] || []).map(g => `<div class="fgroup"><span class="muted small">${esc(g.label)}${g.one ? "" : " (any if none)"}:</span> `
+      + g.options.map(o => `<button type="button" class="chip${(f[g.key] || []).includes(o[0]) ? " on" : ""}" aria-pressed="${(f[g.key] || []).includes(o[0])}" onclick="fltChip('${k}','${g.key}','${o[0]}')">${esc(o[1])}</button>`).join("") + `</div>`).join("")
+    + `<div class="row" style="margin:6px 0 0"><button class="primary" onclick="runSensor('${k}')">Search with these</button>`
+    + `<button onclick="fltSave('${k}')"${JSON.stringify(FLT.cur[k] || {}) === JSON.stringify(FLT.defaults[k] || {}) ? " disabled" : ""}>Save as default</button>`
+    + `<button onclick="fltReset('${k}')">Back to default</button></div></div>`;
+}
+function filesHtml(k, i, r) {
+  if (!r.files.length) return `<span class="muted small">no files listed</span>`;
+  return `<details><summary class="small">files (${r.files.length})</summary><ul class="files">` + r.files.map((f, j) => {
+    const size = f.size ? ` <span class="muted">${fmtBytes(f.size)}</span>` : "";
+    const who = f.how === "earthdata" ? ` <span class="muted" title="opens NASA's sign-in the first time">· Earthdata</span>` : "";
+    if (f.how === "maap") return `<li><button class="small" onclick="maapDownload('${k}',${i},${j},this)">${esc(f.label)}</button><span class="small muted"></span></li>`;
+    if (f.how === "pc") return `<li><button class="link small" onclick="pcOpen('${k}',${i},${j})">${esc(f.label)}</button></li>`;
+    return `<li><a class="small" href="${esc(f.href)}" target="_blank" rel="noopener">${esc(f.label)}</a>${size}${who}</li>`;
+  }).join("") + `</ul></details>`;
+}
+function sectionHtml(k) {
+  const s = SENSORS[k], v = RESULTS[k], open = FLT.open === k;
+  let h = `<div class="sec-head"><span class="sw" style="background:${s.colour}"></span>${esc(s.name)}`
+    + (FILTERS[k] ? ` <button type="button" class="fbtn" aria-expanded="${open}" onclick="fltToggle('${k}')">${open ? "▴" : "▾"} ${esc(fltSummary(k))}</button>` : "") + `</div>`;
+  if (open) h += fltPanel(k);
+  if (k === "rcm") h += `<div class="muted small">Experimental: read from EODMS's STAC catalogue; order on <a href="${EODMS_SITE}" target="_blank" rel="noopener">the EODMS website</a>. ${RCM_CREDIT}</div>`;
+  if (!POINT) return h;
+  if (!v || v.loading) return h + `<div class="muted small">searching…</div>`;
+  if (v.error) return h + `<div class="err small">${esc(v.error)}</div>`;
+  if (v.note && !v.rows.length) return h + `<div class="note">${esc(v.note)}</div>`;
+  if (!v.rows.length) return h + `<div class="muted small">nothing${FLT.cur[k] ? " of these modes" : ""} over this place${v.window ? ` from ${v.window[0]} to ${v.window[1]}` : ""}</div>`;
+  return h + (v.window ? `<div class="muted small">searched ${v.window[0]} → ${v.window[1]}</div>` : "") + `<div class="cards">` + v.rows.map((r, i) => {
+    const img = r.quicklook ? `<a class="ql" href="${esc(r.quicklook)}" target="_blank" rel="noopener" title="open the quick look"><img loading="lazy" src="${esc(r.quicklook)}" alt="${esc(s.name)} ${esc(r.date)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'qlnone',textContent:'no quick look'}))"></a>`
+      : `<span class="ql"><span class="qlnone">no quick look</span></span>`;
+    return `<figure class="card" data-k="${k}" data-i="${i}" onmouseenter="showFoot('${k}',${i})" onfocusin="showFoot('${k}',${i})" tabindex="-1">${img}`
+      + `<figcaption><b>${esc(r.date)}</b> <span class="muted">${esc(String(r.time || "").slice(0, 5))}</span><br><span class="muted">${esc(r.what)}</span><br>${filesHtml(k, i, r)}</figcaption></figure>`;
+  }).join("") + `</div>`;
+}
+function renderSection(k) {
+  const el = document.getElementById(`sec-${k}`);
+  if (el) el.innerHTML = sectionHtml(k);
+}
+function renderAll() {
+  $("#results").innerHTML = ON.map(k => `<section class="sec" id="sec-${k}" aria-live="polite"></section>`).join("");
+  ON.forEach(renderSection);
+}
+
+// ── searching ───────────────────────────────────────────────────────────────────────────────
+const PENDING = new Set();
+function statusLine() {
+  if (!POINT) return;
+  const where = `${POINT.lat.toFixed(4)}, ${POINT.lon.toFixed(4)}`;
+  if (PENDING.size) { $("#status").textContent = `Searching at ${where}: ${PENDING.size} of ${ON.length} still answering…`; return; }
+  const got = ON.filter(k => RESULTS[k] && !RESULTS[k].error).length, failed = ON.filter(k => RESULTS[k] && RESULTS[k].error);
+  $("#status").textContent = `At ${where}: ${got} of ${ON.length} answered${failed.length ? ` (${failed.map(k => SENSORS[k].name.replace(/ \(.*\)$/, "")).join(", ")} did not)` : ""}. Hover an image for its footprint.`;
+}
+async function runSensor(k) {
+  if (!POINT) return;
+  const ask = ASK, {lat, lon} = POINT, n = Number($("#nper").value) || 3;
+  RESULTS[k] = {loading: true};
+  PENDING.add(k); statusLine();
+  renderSection(k);
+  let v;
+  try { v = await SENSORS[k].search(lon, lat, n, FLT.cur[k]); } catch (e) { v = {error: e.message, rows: []}; }
+  if (ask !== ASK) return;
+  RESULTS[k] = v;
+  PENDING.delete(k); statusLine();
+  renderSection(k);
+}
+function searchAll() {
+  const lat = Number($("#lat").value), lon = Number($("#lon").value);
+  if (!isFinite(lat) || !isFinite(lon) || $("#lat").value === "" || $("#lon").value === "" || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+    $("#status").textContent = "Give a latitude (−90 to 90) and a longitude (−180 to 180), or tap the map."; return;
+  }
+  const f = $("#from").value, t = $("#to").value;
+  if (f && t && f > t) { $("#status").textContent = `The start date ${f} is after the end date ${t}.`; return; }
+  setPoint(lat, lon, false);
+  ASK++;
+  PENDING.clear();
+  for (const k of Object.keys(RESULTS)) delete RESULTS[k];
+  $("#status").textContent = `Searching at ${lat.toFixed(4)}, ${lon.toFixed(4)}${f || t ? ` from ${f || "the start"} to ${t || "today"}` : ""}…`;
+  renderAll();
+  ON.forEach(runSensor);
+}
+
+// ── the map ─────────────────────────────────────────────────────────────────────────────────
+const map = L.map("map", {worldCopyJump: true}).setView([45.5, -73.6], 6);
+const osm = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "© OpenStreetMap contributors"}).addTo(map);
+const esri = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {maxZoom: 19, attribution: "Imagery © Esri, Maxar, Earthstar Geographics"});
+L.control.layers({"Map": osm, "Imagery": esri}).addTo(map);
+let marker = null, foot = null;
+function setPoint(lat, lon, search = true) {
+  lon = ((lon + 540) % 360) - 180;  // the map wraps: keep −180…180
+  POINT = {lat, lon};
+  $("#lat").value = lat.toFixed(5); $("#lon").value = lon.toFixed(5);
+  if (marker) marker.setLatLng([lat, lon]); else marker = L.marker([lat, lon]).addTo(map);
+  try { history.replaceState(null, "", `#${lat.toFixed(5)},${lon.toFixed(5)}`); } catch (e) { /* file:// may refuse */ }
+  if (search) searchAll();
+}
+map.on("click", e => setPoint(e.latlng.lat, e.latlng.lng));
+function showFoot(k, i) {
+  const r = (RESULTS[k] || {}).rows && RESULTS[k].rows[i];
+  if (foot) { map.removeLayer(foot); foot = null; }
+  if (r && r.geometry) foot = L.geoJSON(r.geometry, {style: {color: SENSORS[k].colour, weight: 2, fillOpacity: 0.08}, interactive: false}).addTo(map);
+}
+
+// ── start ───────────────────────────────────────────────────────────────────────────────────
+(async function start() {
+  try { if (sessionStorage.getItem("sarsearch.maap")) { $("#maap-token").value = sessionStorage.getItem("sarsearch.maap"); $("#maap-keep").checked = true; } } catch (e) { /* none */ }
+  const keepTok = () => { try { if ($("#maap-keep").checked) sessionStorage.setItem("sarsearch.maap", $("#maap-token").value); else sessionStorage.removeItem("sarsearch.maap"); } catch (e) { /* none */ } };
+  $("#maap-keep").addEventListener("change", keepTok);
+  $("#maap-token").addEventListener("change", keepTok);
+  sensorChips(); renderAll();
+  const m = /^#(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(location.hash);
+  if (m) { const lat = Number(m[1]), lon = Number(m[2]); map.setView([lat, lon], 8); setPoint(lat, lon); }
+})();
+</script>
+</body>
+</html>

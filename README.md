@@ -15,9 +15,28 @@ Québec, November 2026. The page is published with GitHub Pages from this reposi
 
 Code from the SAR mosaic work may be added here later.
 
+## 🔍 Image search: https://alphabluesun-creator.github.io/sar-mosaic/search/
+
+Tap a place on the map: the newest images over it from Sentinel-1, Sentinel-2, NISAR, BIOMASS,
+Landsat 8/9, MODIS/VIIRS and SWOT, each with its quick look, footprint and download links. `…/search/#45.5,-73.6` opens it on a place.
+
+It is one HTML file (`search/index.html`) and runs entirely in the browser: each archive is asked
+directly, nothing runs on a server, and nothing is installed. Some downloads ask for the archive's
+own login: NASA Earthdata (Sentinel-1, NISAR, SWOT, MODIS/VIIRS) opens its sign-in page; BIOMASS
+needs an ESA MAAP token pasted in the page, which goes only to ESA.
+
+- **RCM** is experimental: EODMS's ordering service does not accept requests from web pages, so the
+  page reads RCM from EODMS's STAC catalogue (which was down when the page was written) and orders
+  are placed on the [EODMS website](https://www.eodms-sgdot.nrcan-rncan.gc.ca/index-en.html).
+- **BIOMASS does not image North America or Europe** (its radar is switched off there); the page
+  says so rather than "nothing found".
+
 ## Credits
 
 - RADARSAT Constellation Mission Imagery © Government of Canada (2026). RADARSAT is an official mark of the
   Canadian Space Agency. Used under the
   [RCM Public User License Agreement](https://www.asc-csa.gc.ca/eng/satellites/radarsat/access-to-data/public-user-license-agreement.asp).
 - Contains modified Copernicus Sentinel data (2026).
+- The image search draws each provider's own quick looks and links its files: Copernicus Sentinel data
+  (ESA), BIOMASS (ESA), NISAR (NASA/ISRO, ASF DAAC), SWOT (NASA/CNES, PO.DAAC), MODIS/VIIRS (NASA GIBS),
+  Landsat (USGS, via Microsoft Planetary Computer), RCM (credit above). Base maps © OpenStreetMap contributors and Esri. Not endorsed by any of these providers.
