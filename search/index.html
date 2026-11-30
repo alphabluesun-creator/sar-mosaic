@@ -470,15 +470,17 @@ SENSORS.s1 = {name: "Sentinel-1 (C-band, ASF)", colour: "#d4a72c", async search(
     for (const f of frames) {
       const p = f.properties, b = first(p.browse);
       const k = `${String(p.startTime).slice(0, 10)}|${p.pathNumber}`;
-      if (b && !browse[k]) browse[k] = b;
+      if (b && !browse[k]) browse[k] = {href: b, place: asfPlace(f.geometry), scene: p.sceneName};  // a burst's quick look is its pass's GRD frame
     }
     const rows = new Map();
     for (const f of bursts) {
       const p = f.properties, day = String(p.startTime).slice(0, 10), path = p.pathNumber, pol = String(p.polarization || "");
       const key = `BURST|${day}|${path}${q.box && !q.join ? `|${(p.burst || {}).fullBurstID}` : ""}`;  // "inside": each burst on its own
+      const bq = browse[`${day}|${path}`] || {};
       if (!rows.has(key)) rows.set(key, {product: "BURST", date: day, time: String(p.startTime).slice(11, 19), relative_orbit: path,
         flight_dir: String(p.flightDirection || "").toLowerCase(), mode: String(p.beamModeType || "IW").toUpperCase().slice(0, 2),
-        burst_id: (p.burst || {}).fullBurstID, pols: [], quicklook: browse[`${day}|${path}`] || null, geometry: f.geometry, files: [], geoms: [], seen: new Set()});
+        burst_id: (p.burst || {}).fullBurstID, pols: [], quicklook: bq.href || null, ql_place: bq.place || null, ql_of: bq.scene ? `the GRD frame ${bq.scene}` : "",
+        geometry: f.geometry, files: [], geoms: [], seen: new Set()});
       const r = rows.get(key), bid = `${(p.burst || {}).fullBurstID || ""}|${String(p.startTime)}`;
       if (!r.seen.has(bid)) { r.seen.add(bid); r.geoms.push(f.geometry); }  // a burst comes once per polarisation
       if (pol && !r.pols.includes(pol)) r.pols.push(pol);
@@ -492,7 +494,8 @@ SENSORS.s1 = {name: "Sentinel-1 (C-band, ASF)", colour: "#d4a72c", async search(
       const file = p.url ? [{label: "GRD product (zip)", href: p.url, size: p.bytes, how: "earthdata", group: q.join ? p.sceneName : undefined}] : [];
       if (!rows.has(key)) rows.set(key, {product: "GRD", date: day, time: String(p.startTime).slice(11, 19), relative_orbit: p.pathNumber,
         flight_dir: String(p.flightDirection || "").toLowerCase(), mode: String(p.beamModeType || "").toUpperCase(), scene_id: p.sceneName,
-        pols: String(p.polarization || "").split(/[+\s]+/).filter(Boolean), quicklook: first(p.browse) || null, geometry: f.geometry,
+        pols: String(p.polarization || "").split(/[+\s]+/).filter(Boolean), quicklook: first(p.browse) || null, ql_place: asfPlace(f.geometry),
+        ql_of: q.join ? `the frame ${p.sceneName}` : "", geometry: f.geometry,
         files: file, geoms: [f.geometry], seen: new Set([p.sceneName])});
       else if (q.join) {
         const r = rows.get(key);
@@ -520,7 +523,7 @@ SENSORS.s2 = {name: "Sentinel-2 (optical, Earth Search)", colour: "#1e7b3a", asy
       datetime: `${start}T00:00:00Z/${end}T23:59:59Z`, query: {"eo:cloud_cover": {lte: cloud}}, limit: 100,
       sortby: [{field: "properties.datetime", direction: "desc"}]}, q.box ? 600 : 100, ctx);
     const rows = feats.map(f => {
-      const p = f.properties || {}, a = f.assets || {};
+      const p = f.properties || {}, a = f.assets || {}, v = a.visual || {};
       const files = [];
       if (a.visual) files.push({label: "true colour 10 m (GeoTIFF)", href: a.visual.href});
       for (const [k, v] of Object.entries(a)) {
@@ -531,7 +534,8 @@ SENSORS.s2 = {name: "Sentinel-2 (optical, Earth Search)", colour: "#1e7b3a", asy
       if (self) files.push({label: "STAC item (JSON)", href: self.href});
       const tile = String(p["grid:code"] || "").replace(/^MGRS-/, "") || f.id.split("_")[1] || "";
       return {scene_id: f.id, part: `tile ${tile}`, tile, datatake: p["s2:datatake_id"] || p.platform, date: String(p.datetime || "").slice(0, 10),
-        time: String(p.datetime || "").slice(11, 19), cloud: p["eo:cloud_cover"], quicklook: (a.thumbnail || {}).href || null, geometry: f.geometry, files,
+        time: String(p.datetime || "").slice(11, 19), cloud: p["eo:cloud_cover"], quicklook: (a.thumbnail || {}).href || null,
+        ql_place: gridPlace(p["proj:epsg"] || p["proj:code"] || v["proj:epsg"], v["proj:transform"], v["proj:shape"]), ql_of: `tile ${tile}`, geometry: f.geometry, files,
         what: `cloud ${p["eo:cloud_cover"] == null ? "?" : Number(p["eo:cloud_cover"]).toFixed(0)} % · tile ${tile}`};
     });
     const clearest = r => r.cloud == null ? 101 : r.cloud;
@@ -643,7 +647,8 @@ SENSORS.landsat = {name: "Landsat 8/9 (30 m optical)", colour: "#2563a8", async 
       const pr = `${p["landsat:wrs_path"] || "?"}/${p["landsat:wrs_row"] || "?"}`;
       return {scene_id: f.id, part: `path/row ${pr}`, wrs: pr, wrs_path: p["landsat:wrs_path"], date: String(p.datetime || "").slice(0, 10),
         time: String(p.datetime || "").slice(11, 19), cloud: p["eo:cloud_cover"],
-        platform: p.platform, quicklook: pv ? `${pv}&max_size=384` : null, geometry: f.geometry, files,
+        platform: p.platform, quicklook: pv ? `${pv}&max_size=384` : null, ql_of: `scene ${f.id}`,
+        ql_place: gridPlace(p["proj:epsg"] || p["proj:code"], p["proj:transform"], p["proj:shape"]), geometry: f.geometry, files,
         what: `${String(p.platform || "").replace("landsat-", "L")} · cloud ${p["eo:cloud_cover"] == null ? "?" : Number(p["eo:cloud_cover"]).toFixed(0)} %${q.box ? ` · path/row ${pr}` : ""}`};
     });
     const clearest = r => r.cloud == null ? 101 : r.cloud;
@@ -833,6 +838,152 @@ const ORDER = ["rcm", "s1", "s2", "nisar", "biomass", "landsat", "modis", "swot"
 // the RCM Public User License Agreement's credit, shown beside any RCM quick look
 const RCM_CREDIT = `RADARSAT Constellation Mission Imagery © Government of Canada (the year of each image). RADARSAT is an official mark of the Canadian Space Agency. Used under the <a href="https://www.asc-csa.gc.ca/eng/satellites/radarsat/access-to-data/public-user-license-agreement.asp" target="_blank" rel="noopener">RCM Public User License Agreement</a>.`;
 
+// ── a quick look as a KMZ (Google Earth) ────────────────────────────────────────────────────
+// Pat, 2026-11-30: "let download a kmz file of the quicklook image when available". A KMZ is
+// offered only where the quick look's place on the map is KNOWN, never guessed from a footprint:
+//  - Sentinel-2 (Earth Search) and Landsat (Planetary Computer): the quick look is the whole tile /
+//    scene on its UTM grid (the item's proj fields): exact;
+//  - MODIS/VIIRS: the picture was asked of GIBS for a latitude/longitude box: exact;
+//  - Sentinel-1 (ASF): ASF draws most quick looks north-up on the UTM zone of the footprint's
+//    centre, over the footprint's UTM box (width/height = the box's to 0.3 % in five scenes,
+//    2026-11-30); some (recent near-equator ones) are in the radar's own geometry, first line at the
+//    top and near range on the left, and ASF lists the footprint's corners in that order (first
+//    line near, first far, last far, last near). The image's own width/height tells which; one
+//    matching neither gets no KMZ.
+// NISAR's and BIOMASS's quick looks are not placed: their grids are not in the search answer.
+// The image goes INSIDE the KMZ where the provider lets a web page read it (Earth Search, Planetary
+// Computer, GIBS); ASF does not, so its KMZ links the image by address and Google Earth fetches it.
+const UTM = (() => { const a = 6378137, f = 1 / 298.257223563, e2 = f * (2 - f); return {a, e2, ep2: e2 / (1 - e2), k0: 0.9996}; })();
+const utmZoneOf = lon => Math.floor((((lon + 180) % 360) + 360) % 360 / 6) + 1;
+const utmLon0 = z => (z - 1) * 6 - 180 + 3;
+function toUTM(lon, lat, z) {  // → [easting, northing from the equator (negative south)], WGS84 (Snyder)
+  const {a, e2, ep2, k0} = UTM, e4 = e2 * e2, e6 = e4 * e2, p = lat * RAD;
+  let dl = (lon - utmLon0(z)) * RAD; dl = Math.atan2(Math.sin(dl), Math.cos(dl));
+  const s = Math.sin(p), c = Math.cos(p), N = a / Math.sqrt(1 - e2 * s * s), T = Math.tan(p) ** 2, C = ep2 * c * c, A = c * dl;
+  const M = a * ((1 - e2 / 4 - 3 * e4 / 64 - 5 * e6 / 256) * p - (3 * e2 / 8 + 3 * e4 / 32 + 45 * e6 / 1024) * Math.sin(2 * p)
+    + (15 * e4 / 256 + 45 * e6 / 1024) * Math.sin(4 * p) - (35 * e6 / 3072) * Math.sin(6 * p));
+  return [500000 + k0 * N * (A + (1 - T + C) * A ** 3 / 6 + (5 - 18 * T + T * T + 72 * C - 58 * ep2) * A ** 5 / 120),
+          k0 * (M + N * Math.tan(p) * (A * A / 2 + (5 - T + 9 * C + 4 * C * C) * A ** 4 / 24 + (61 - 58 * T + T * T + 600 * C - 330 * ep2) * A ** 6 / 720))];
+}
+function fromUTM(x, y, z) {  // [easting, northing from the equator] → [lon, lat]
+  const {a, e2, ep2, k0} = UTM, e4 = e2 * e2, e6 = e4 * e2, e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
+  const mu = y / k0 / (a * (1 - e2 / 4 - 3 * e4 / 64 - 5 * e6 / 256));
+  const p = mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * Math.sin(2 * mu) + (21 * e1 * e1 / 16 - 55 * e1 ** 4 / 32) * Math.sin(4 * mu)
+    + (151 * e1 ** 3 / 96) * Math.sin(6 * mu) + (1097 * e1 ** 4 / 512) * Math.sin(8 * mu);
+  const s = Math.sin(p), c = Math.cos(p), N = a / Math.sqrt(1 - e2 * s * s), T = Math.tan(p) ** 2, C = ep2 * c * c;
+  const R = a * (1 - e2) / (1 - e2 * s * s) ** 1.5, D = (x - 500000) / (N * k0);
+  const lat = p - (N * Math.tan(p) / R) * (D * D / 2 - (5 + 3 * T + 10 * C - 4 * C * C - 9 * ep2) * D ** 4 / 24
+    + (61 + 90 * T + 298 * C + 45 * T * T - 252 * ep2 - 3 * C * C) * D ** 6 / 720);
+  const lon = (D - (1 + 2 * T + C) * D ** 3 / 6 + (5 - 2 * C + 28 * T - 3 * C * C + 8 * ep2 + 24 * T * T) * D ** 5 / 120) / c;
+  return [utmLon0(z) + lon / RAD, lat / RAD];
+}
+// a STAC item's grid, when it is UTM (EPSG 326zz north, 327zz south): {type, zone, x0, y0, x1, y1} (y from the equator)
+function gridPlace(epsg, tr, shape) {
+  const code = Number(String(epsg || "").replace(/^EPSG:/i, ""));
+  if (!(code > 32600 && code <= 32660) && !(code > 32700 && code <= 32760)) return null;
+  if (!Array.isArray(tr) || tr.length < 6 || tr[1] || tr[3] || !Array.isArray(shape) || shape.length < 2) return null;
+  const fn = code > 32700 ? 1e7 : 0;  // false northing of the southern zones
+  return {type: "grid", zone: code % 100, x0: tr[2], y0: tr[5] - fn, x1: tr[2] + shape[1] * tr[0], y1: tr[5] + shape[0] * tr[4] - fn};
+}
+// an ASF footprint: its four corners, in ASF's order (first line near, first far, last far, last near)
+function asfPlace(g) {
+  const ring = g && g.type === "Polygon" ? g.coordinates[0] : null;
+  return ring && ring.length === 5 ? {type: "asf", corners: ring.slice(0, 4).map(c => [Number(c[0]), Number(c[1])])} : null;
+}
+function imgSize(url) {
+  return new Promise((ok, no) => { const im = new Image(); im.onload = () => ok([im.naturalWidth, im.naturalHeight]); im.onerror = () => no(new Error("the quick look did not load")); im.src = url; });
+}
+const kmDist = ([x0, y0], [x1, y1]) => 111.2 * Math.hypot((x1 - x0) * Math.cos((y0 + y1) / 2 * RAD), y1 - y0);
+const utmQuad = (x0, y0, x1, y1, z) => [[x0, y1], [x1, y1], [x1, y0], [x0, y0]].map(([x, y]) => fromUTM(x, y, z));  // LL, LR, UR, UL (y0 the top)
+async function qlPlacement(k, r) {  // {kind: "box"|"quad", box|quad, how} or {none: why}
+  if (k === "modis") {
+    const b = (new URL(r.quicklook).searchParams.get("BBOX") || "").split(",").map(Number);  // lat0,lon0,lat1,lon1 (EPSG:4326)
+    return b.length === 4 && b.every(isFinite) ? {kind: "box", box: [b[1], b[0], b[3], b[2]], how: "exact: the picture was asked of NASA GIBS for this latitude/longitude box"} : {none: "no box in the picture's address"};
+  }
+  const p = r.ql_place;
+  if (!p) return {none: "where this quick look lies on the map is not published with it"};
+  if (p.type === "grid") return {kind: "quad", quad: utmQuad(p.x0, p.y0, p.x1, p.y1, p.zone), how: `exact: the whole tile/scene on its grid (UTM zone ${p.zone})`};
+  const c = p.corners, [w, h] = await imgSize(r.quicklook);
+  const lon = c.reduce((s, q) => s + unwrapLon(q[0], c[0][0]), 0) / 4, z = utmZoneOf(lon);
+  const u = c.map(([x, y]) => toUTM(unwrapLon(x, lon), y, z)), xs = u.map(q => q[0]), ys = u.map(q => q[1]);
+  const boxRatio = (Math.max(...xs) - Math.min(...xs)) / (Math.max(...ys) - Math.min(...ys)), img = w / h;
+  if (Math.abs(img / boxRatio - 1) < 0.02)
+    return {kind: "quad", quad: utmQuad(Math.min(...xs), Math.max(...ys), Math.max(...xs), Math.min(...ys), z),
+            how: `ASF's quick look is drawn north-up on UTM zone ${z} over the footprint's box (its width/height matches the box's to ${(100 * Math.abs(img / boxRatio - 1)).toFixed(1)} %)`};
+  const radar = kmDist(c[0], c[1]) / kmDist(c[1], c[2]);
+  if (Math.abs(img / radar - 1) < 0.08)
+    return {kind: "quad", quad: [c[3], c[2], c[1], c[0]],
+            how: "ASF's quick look is in the radar's own geometry (first line at the top, near range on the left); its corners are pinned on the footprint's corners, so the placement is approximate"};
+  return {none: `the quick look's shape (${w} × ${h}) matches neither way ASF draws them, so its place on the map is not known`};
+}
+const unwrapLon = (x, near) => x - 360 * Math.round((x - near) / 360);
+const xmlEsc = s => String(s).replace(/[<>&'"]/g, c => ({"<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;"}[c]));
+function qlKml(k, r, pl, href, inside) {
+  const f6 = v => Number(v).toFixed(6), name = `${SENSORS[k].name.replace(/ \(.*\)$/, "")} ${r.date} ${String(r.time || "").slice(0, 5)} UTC`;
+  const where = pl.kind === "box" ? `<LatLonBox><north>${f6(pl.box[3])}</north><south>${f6(pl.box[1])}</south><east>${f6(pl.box[2])}</east><west>${f6(pl.box[0])}</west></LatLonBox>`
+    : `<gx:LatLonQuad><coordinates>${pl.quad.map(([x, y]) => `${f6(x)},${f6(y)}`).join(" ")}</coordinates></gx:LatLonQuad>`;
+  const desc = [r.what, r.ql_of ? `The quick look is of ${r.ql_of}.` : "", `Placement: ${pl.how}.`,
+    inside ? "The image is inside this file." : `The image is linked, not inside this file (${new URL(r.quicklook).host} does not let a web page copy it): Google Earth fetches it when it draws it.`,
+    `Quick look: ${r.quicklook}`, "Made by the SAR image search page."].filter(Boolean).join("\n");
+  const polys = polysOf(r.geometry).map(p => `<Polygon><outerBoundaryIs><LinearRing><coordinates>${p[0].map(([x, y]) => `${f6(x)},${f6(y)}`).join(" ")}</coordinates></LinearRing></outerBoundaryIs></Polygon>`).join("");
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2">
+<Document><name>${xmlEsc(name)}</name><open>1</open>
+<Style id="footprint"><LineStyle><color>ff00d7ff</color><width>2</width></LineStyle><PolyStyle><fill>0</fill></PolyStyle></Style>
+<GroundOverlay><name>quick look</name><description>${xmlEsc(desc)}</description><Icon><href>${xmlEsc(href)}</href></Icon>${where}</GroundOverlay>
+${polys ? `<Placemark><name>footprint</name><styleUrl>#footprint</styleUrl><MultiGeometry>${polys}</MultiGeometry></Placemark>` : ""}
+</Document>
+</kml>
+`;
+}
+const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let j = 0; j < 8; j++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_TABLE[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function zipStore(files) {  // [{name, data: Uint8Array}] → a ZIP (stored, no compression: the images are already compressed)
+  const enc = new TextEncoder(), parts = [], central = [];
+  let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), crc = crc32(f.data), n = f.data.length, l = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46));
+    [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x0800, 2], [8, 0, 2], [10, 0, 2], [12, 0x21, 2], [14, crc, 4], [18, n, 4], [22, n, 4], [26, name.length, 2], [28, 0, 2]]
+      .forEach(([o, v, s]) => s === 4 ? l.setUint32(o, v, true) : l.setUint16(o, v, true));
+    [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x0800, 2], [10, 0, 2], [12, 0, 2], [14, 0x21, 2], [16, crc, 4], [20, n, 4], [24, n, 4],
+     [28, name.length, 2], [30, 0, 2], [32, 0, 2], [34, 0, 2], [36, 0, 2], [38, 0, 4], [42, off, 4]]
+      .forEach(([o, v, s]) => s === 4 ? c.setUint32(o, v, true) : c.setUint16(o, v, true));
+    parts.push(new Uint8Array(l.buffer), name, f.data);
+    central.push(new Uint8Array(c.buffer), name);
+    off += 30 + name.length + n;
+  }
+  const size = central.reduce((s, x) => s + x.length, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...central, new Uint8Array(e.buffer)], {type: "application/vnd.google-earth.kmz"});
+}
+function saveBlob(blob, name) {
+  const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(blob), download: name});
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+const kmzOffered = (k, r) => !!r.quicklook && (k === "modis" || !!r.ql_place);
+async function qlKmz(k, i, btn) {
+  const r = RESULTS[k].rows[i], label = btn.textContent;
+  btn.disabled = true; btn.textContent = "making the KMZ…";
+  try {
+    const pl = await qlPlacement(k, r);
+    if (pl.none) throw new Error(`No KMZ for this quick look: ${pl.none}.`);
+    let img = null, ext = /\.png(\?|$)/i.test(r.quicklook) || /preview\.png/.test(r.quicklook) ? "png" : "jpg";
+    try {
+      // not from the cache: the card's <img> stored a copy fetched without CORS headers, and S3 then
+      // refuses the page even though it allows it (seen on Sentinel-2's quick looks, 2026-11-30)
+      const resp = await fetch(r.quicklook, {cache: "no-store"});
+      if (resp.ok) { img = new Uint8Array(await resp.arrayBuffer()); const ct = resp.headers.get("content-type") || ""; if (/png/.test(ct)) ext = "png"; else if (/jpe?g/.test(ct)) ext = "jpg"; }
+    } catch (e) { /* the provider does not let a web page read the image: it is linked instead */ }
+    const href = img ? `quicklook.${ext}` : r.quicklook;
+    const files = [{name: "doc.kml", data: new TextEncoder().encode(qlKml(k, r, pl, href, !!img))}];
+    if (img) files.push({name: href, data: img});
+    const id = String(r.scene_id || r.ql_of || r.part || r.what || "image").replace(/^(the GRD frame|the frame|tile|scene) /, "").replace(/[^\w.-]+/g, "_").slice(0, 90);
+    saveBlob(zipStore(files), `${k}_${r.date}_${id}.kmz`);
+  } catch (e) { alert(e.message); }
+  btn.disabled = false; btn.textContent = label;
+}
+
 // ── downloads that need more than a link ────────────────────────────────────────────────────
 async function pcOpen(k, i, j) {  // a Landsat file: signed with Microsoft's free token, then opened
   const w = window.open("about:blank", "_blank");
@@ -928,7 +1079,8 @@ function sectionHtml(k) {
     const img = r.quicklook ? `<a class="ql" href="${esc(r.quicklook)}" target="_blank" rel="noopener" title="open the quick look"><img loading="lazy" src="${esc(r.quicklook)}" alt="${esc(s.name)} ${esc(r.date)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'qlnone',textContent:'no quick look'}))"></a>`
       : `<span class="ql"><span class="qlnone">no quick look</span></span>`;
     return `<figure class="card" data-k="${k}" data-i="${i}" onmouseenter="showFoot('${k}',${i})" onfocusin="showFoot('${k}',${i})" tabindex="-1">${img}`
-      + `<figcaption><b>${esc(r.date)}</b> <span class="muted">${esc(String(r.time || "").slice(0, 5))}</span><br><span class="muted">${esc(r.what)}</span>${box ? sharesHtml(r, q) : ""}<br>${filesHtml(k, i, r)}</figcaption></figure>`;
+      + `<figcaption><b>${esc(r.date)}</b> <span class="muted">${esc(String(r.time || "").slice(0, 5))}</span><br><span class="muted">${esc(r.what)}</span>${box ? sharesHtml(r, q) : ""}<br>${filesHtml(k, i, r)}`
+      + (kmzOffered(k, r) ? `<button class="link small" onclick="qlKmz('${k}',${i},this)" title="the quick look placed on the map, for Google Earth">quick look as KMZ</button>` : "") + `</figcaption></figure>`;
   }).join("") + `</div>`;
 }
 function condText(q) {

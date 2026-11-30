@@ -24,6 +24,12 @@ Or draw a box (two taps) and keep only the images that lie at least X % inside i
 cover at least Y % of it (a pass's frames, tiles or bursts over the box joined); every result shows
 both shares. `…/search/#box=-74.2,45.3,-73.4,45.8&covers=90` opens a box search.
 
+"quick look as KMZ" saves a quick look placed on the map, with its footprint, for Google Earth. It is
+offered only where the quick look's place is known: Sentinel-2, Landsat and MODIS/VIIRS exactly (the
+image is inside the file), Sentinel-1 from ASF's quick look (linked, as ASF does not let a web page copy
+it; most are drawn north-up on a UTM grid and placed exactly, a few are in the radar's own geometry and
+placed approximately, and the file says which).
+
 It is one HTML file (`search/index.html`) and runs entirely in the browser: each archive is asked
 directly, nothing runs on a server, and nothing is installed. Some downloads ask for the archive's
 own login: NASA Earthdata (Sentinel-1, NISAR, SWOT, MODIS/VIIRS) opens its sign-in page; BIOMASS
