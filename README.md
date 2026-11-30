@@ -28,7 +28,9 @@ both shares. `…/search/#box=-74.2,45.3,-73.4,45.8&covers=90` opens a box searc
 offered only where the quick look's place is known: Sentinel-2, Landsat and MODIS/VIIRS exactly (the
 image is inside the file), Sentinel-1 from ASF's quick look (linked, as ASF does not let a web page copy
 it; most are drawn north-up on a UTM grid and placed exactly, a few are in the radar's own geometry and
-placed approximately, and the file says which).
+placed approximately, and the file says which), and BIOMASS from ESA's public quick look (inside the
+file; L2A north-up on its latitude/longitude box, L1 in the radar's own geometry pinned on the
+footprint's corners, about 0.4 km against L2A).
 
 It is one HTML file (`search/index.html`) and runs entirely in the browser: each archive is asked
 directly, nothing runs on a server, and nothing is installed. Some downloads ask for the archive's
