@@ -32,6 +32,7 @@
   --shadow: none; color-scheme: dark;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
 body { background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; }
 a { color: var(--accent); }
@@ -83,21 +84,50 @@ figcaption b { font-size: 13px; }
 .files li { margin: 2px 0; }
 footer { padding: 8px 16px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); background: var(--panel); }
 .leaflet-container { background: var(--bg); }
+.leaflet-container.drawing { cursor: crosshair; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--chip-on); font-weight: 600; }
+input.edge { width: 78px; }
+#pct { width: 72px; }
+.files li.grp { margin-top: 6px; font-weight: 600; color: var(--muted); }
+.shares b { color: var(--ink); font-weight: 600; }
 </style>
 </head>
 <body>
 <header>
   <h1>SAR Image Search</h1>
-  <span class="sub">Tap a place: the newest images over it, searched by your browser straight from each archive. No server in between.</span>
+  <span class="sub">Tap a place or draw a box: the newest images over it, searched by your browser straight from each archive. No server in between.</span>
 </header>
 <main>
   <div id="map" role="application" aria-label="map: tap to choose the place searched"></div>
   <aside id="panel">
     <div class="row">
-      <label class="f">latitude<input id="lat" type="number" step="0.0001" min="-90" max="90"></label>
-      <label class="f">longitude<input id="lon" type="number" step="0.0001" min="-180" max="180"></label>
+      <span class="seg" role="group" aria-label="search at"><button type="button" id="m-point" aria-pressed="true" onclick="setMode('point')">◉ A point</button><button type="button" id="m-box" aria-pressed="false" onclick="setMode('box')">▭ A box</button></span>
       <label class="f">per sensor<select id="nper"><option>3</option><option>5</option><option>10</option></select></label>
       <button class="primary" id="go" onclick="searchAll()">Search</button>
+    </div>
+    <div class="row" id="point-row">
+      <label class="f">latitude<input id="lat" type="number" step="0.0001" min="-90" max="90"></label>
+      <label class="f">longitude<input id="lon" type="number" step="0.0001" min="-180" max="180"></label>
+    </div>
+    <div id="box-row" hidden>
+      <div class="row">
+        <label class="f">west<input id="bw" class="edge" type="number" step="0.0001" min="-180" max="180"></label>
+        <label class="f">south<input id="bs" class="edge" type="number" step="0.0001" min="-90" max="90"></label>
+        <label class="f">east<input id="be" class="edge" type="number" step="0.0001" min="-180" max="180"></label>
+        <label class="f">north<input id="bn" class="edge" type="number" step="0.0001" min="-90" max="90"></label>
+      </div>
+      <div class="row">
+        <label class="f">keep an image when<select id="cond" onchange="condChanged(true)">
+          <option value="inside">at least this much of it is inside the box</option>
+          <option value="covers">it covers at least this much of the box</option>
+          <option value="any">it touches the box (no condition)</option>
+        </select></label>
+        <label class="f">percent<input id="pct" type="number" min="1" max="100" step="1" onchange="condChanged(false)"></label>
+      </div>
+      <p class="muted small" style="margin:0 0 8px">Tap one corner of the box on the map, then the opposite corner, or type its edges. “Inside the box” is asked of each product on its own (a frame, tile, scene, granule or burst). “Covers the box” is asked of one pass: the products it imaged over the box are joined, so a box across two frames still counts as covered. Both shares are of area.</p>
     </div>
     <div class="row">
       <label class="f">from (optional)<input id="from" type="date"></label>
@@ -110,11 +140,7 @@ footer { padding: 8px 16px; font-size: 12px; color: var(--muted); border-top: 1p
       <summary>Downloads and logins</summary>
       <p><b>NASA Earthdata</b> (Sentinel-1, NISAR, SWOT, MODIS/VIIRS files): nothing to enter here. The first download opens NASA's own sign-in page; sign in there once (a free account at <a href="https://urs.earthdata.nasa.gov/" target="_blank" rel="noopener">urs.earthdata.nasa.gov</a>).</p>
       <p><b>Sentinel-2, Landsat</b>: open files, no login (Landsat links are signed by Microsoft's free token service as you open them).</p>
-      <p><b>ESA MAAP</b> (BIOMASS files): paste your MAAP <i>offline token</i> (from <a href="https://portal.maap.eo.esa.int/ini/services/auth/token/" target="_blank" rel="noopener">the MAAP portal</a>, an EO Sign In account). It goes only to ESA's sign-in service, which swaps it for a short-lived download token.</p>
-      <div class="row">
-        <input id="maap-token" type="password" autocomplete="off" placeholder="ESA MAAP offline token" style="flex:1 1 220px" aria-label="ESA MAAP offline token">
-        <label class="small"><input type="checkbox" id="maap-keep"> keep for this tab</label>
-      </div>
+      <p><b>ESA MAAP</b> (BIOMASS files): a <b>manual download</b> on ESA's own site. ESA serves the files only to a browser signed in on its pages, and lets no other site use that sign-in, so this page asks for nothing: each BIOMASS result links the <a href="https://explorer.maap.eo.esa.int/" target="_blank" rel="noopener">ESA MAAP Explorer ↗</a> and names the product to look up there (“copy name”). Sign in on the Explorer with a free ESA EO Sign In account. Quick looks and STAC items open here without it.</p>
       <p><b>EODMS</b> (RCM): this page can list RCM images only through EODMS's STAC catalogue, and cannot order. EODMS's ordering service refuses web pages, so order on <a href="https://www.eodms-sgdot.nrcan-rncan.gc.ca/index-en.html" target="_blank" rel="noopener">the EODMS website</a>.</p>
     </details>
 
@@ -144,10 +170,8 @@ const PC_TOKEN = "https://planetarycomputer.microsoft.com/api/sas/v1/token/lands
 const GIBS = "https://wvs.earthdata.nasa.gov/api/v1/snapshot";
 const WORLDVIEW = "https://worldview.earthdata.nasa.gov/";
 const MAAP_STAC = "https://catalog.maap.eo.esa.int/catalogue/search";
-const MAAP_IAM = "https://iam.maap.eo.esa.int/realms/esa-maap/protocol/openid-connect/token";
-// ESA's PUBLIC client for the offline-token exchange, as printed in ESA's own MAAP guide
-// (docs.maap-project.org, "ESA BIOMASS Data Access"): not a secret of anyone's.
-const MAAP_CLIENT = {client_id: "offline-token", client_secret: "p1eL7uonXs6MDxtGbgKdPVRAmnGxHpVE"};
+// BIOMASS files need a browser signed in to ESA (EO Sign In); ESA's sign-in answers only its own sites
+const MAAP_SIGNIN = "https://explorer.maap.eo.esa.int/";
 const EODMS_STAC = "https://www.eodms-sgdot.nrcan-rncan.gc.ca/stac";
 const EODMS_SITE = "https://www.eodms-sgdot.nrcan-rncan.gc.ca/index-en.html";
 
@@ -194,13 +218,17 @@ function windowsFor(k, filtered) {
   const days = k === "modis" ? [10, 60] : filtered ? [60, 365, 1095] : [60, 365];
   return days.map(windowOf);
 }
-async function widening(k, n, filtered, fn) {
-  let rows = [], used = null;
-  for (const [s, e] of windowsFor(k, filtered)) {
-    rows = await fn(s, e); used = [s, e];
+// fn(start, end, ctx) → rows, newest first; in a box only the rows meeting its condition count
+// (ctx.capped: the archive held more than was read, the newest kept)
+async function widening(k, n, filtered, fn, q) {
+  let rows = [], used = null, info = {};
+  for (const [s, e] of windowsFor(k, filtered || !!(q && q.box))) {
+    const ctx = {};
+    rows = await fn(s, e, ctx); used = [s, e];
+    if (q && q.box) { info = boxPick(rows, q, n); rows = info.rows; info.capped = rows.length < n ? ctx.capped : undefined; }
     if (rows.length >= n) break;
   }
-  return {rows: rows.slice(0, n), window: used};
+  return {...info, rows: rows.slice(0, n), window: used};
 }
 
 // ── mode filters per sensor ─────────────────────────────────────────────────────────────────
@@ -268,19 +296,173 @@ function pointInRing(ring, lon, lat) {  // ring = [[lon, lat], …]
   return inside;
 }
 
+// ── the place searched: a point, or a box ───────────────────────────────────────────────────
+// q = {lon, lat} for a point. A box adds box = [west, south, east, north] (lon, lat = its centre)
+// and the condition an image must meet: cond "inside" (at least pct % of the image is in the
+// box), "covers" (the image covers at least pct % of the box) or "any" (it touches the box).
+const r5 = v => Math.round(v * 1e5) / 1e5;
+function qGeom(q) {
+  if (!q.box) return {type: "Point", coordinates: [r5(q.lon), r5(q.lat)]};
+  const [w, s, e, n] = q.box.map(r5);
+  return {type: "Polygon", coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]]};  // counter-clockwise
+}
+const qWKT = q => q.box ? `POLYGON((${qGeom(q).coordinates[0].map(p => p.join(" ")).join(",")}))` : `POINT(${r5(q.lon)} ${r5(q.lat)})`;
+const qBBox = q => (q.box || [q.lon - 0.001, q.lat - 0.001, q.lon + 0.001, q.lat + 0.001]).map(r5).join(",");
+// a STAC search with its "next" pages followed up to max items (a box can hold hundreds)
+async function stacSearch(url, body, max, ctx) {
+  let d = await postJSON(url, body), feats = d.features || [];
+  for (let page = 1; feats.length < max && page < 20; page++) {
+    const nx = (d.links || []).find(l => l.rel === "next");
+    if (!nx || !(d.features || []).length) break;
+    d = String(nx.method || "GET").toUpperCase() === "POST" ? await postJSON(nx.href, {...body, ...(nx.body || {})}) : await getJSON(nx.href);
+    feats = feats.concat(d.features || []);
+  }
+  if (ctx && feats.length >= max && (d.links || []).some(l => l.rel === "next")) ctx.capped = max;
+  return feats.slice(0, max);
+}
+
+// ── how much of an image is in the box, and how much of the box it covers ───────────────────
+// Footprints are read as the archives give them (straight edges in longitude and latitude, as the
+// map draws them). Areas are counted on a 96 × 96 grid of EQUAL-AREA cells laid over the SMALLER of
+// the two, the box or the image, so each share holds to about 1 % of the smaller one. A share is
+// exactly 100 % when the image lies wholly in the box, or the box wholly in the image.
+const GRID = 96, RAD = Math.PI / 180;
+function polysOf(g) {
+  if (!g) return [];
+  if (g.type === "Polygon") return [g.coordinates];
+  if (g.type === "MultiPolygon") return g.coordinates;
+  if (g.type === "GeometryCollection") return (g.geometries || []).flatMap(polysOf);
+  if (g.type === "Feature") return polysOf(g.geometry);
+  return [];
+}
+const multiGeom = gs => ({type: "MultiPolygon", coordinates: gs.flatMap(polysOf)});
+function unwrapRing(ring, near) {  // longitudes made continuous, starting near `near`
+  const out = []; let prev = near;
+  for (const p of ring || []) {
+    let x = Number(p[0]); const y = Number(p[1]);
+    if (!isFinite(x) || !isFinite(y)) continue;
+    x += 360 * Math.round((prev - x) / 360);
+    out.push([x, y]); prev = x;
+  }
+  return out;
+}
+function prepPolys(geom, cx) {  // each polygon near longitude cx, with its bounds; a global or broken one is left out
+  const out = [];
+  for (const poly of polysOf(geom)) {
+    if (!poly || !poly.length) continue;
+    let outer = unwrapRing(poly[0], cx);
+    if (outer.length < 3) continue;
+    const xs = outer.map(p => p[0]), ys = outer.map(p => p[1]);
+    let x0 = Math.min(...xs), x1 = Math.max(...xs);
+    if (x1 - x0 >= 180) continue;  // wider than half the globe is not a footprint (CMR's date-line tiles)
+    const shift = 360 * Math.round((cx - (x0 + x1) / 2) / 360);
+    if (shift) { outer = outer.map(([x, y]) => [x + shift, y]); x0 += shift; x1 += shift; }
+    const holes = poly.slice(1).map(h => unwrapRing(h, (x0 + x1) / 2)).filter(h => h.length >= 3);
+    out.push({outer, holes, b: [x0, Math.min(...ys), x1, Math.max(...ys)]});
+  }
+  return out;
+}
+function inPolys(P, x, y) {
+  for (const p of P) {
+    if (x < p.b[0] || x > p.b[2] || y < p.b[1] || y > p.b[3]) continue;
+    if (pointInRing(p.outer, x, y) && !p.holes.some(h => pointInRing(h, x, y))) return true;
+  }
+  return false;
+}
+function eachCell([x0, y0, x1, y1], fn) {  // equal-area cell centres: even steps in longitude and in sin(latitude)
+  const s0 = Math.sin(y0 * RAD), s1 = Math.sin(y1 * RAD);
+  for (let j = 0; j < GRID; j++) {
+    const y = Math.asin(s0 + (j + 0.5) / GRID * (s1 - s0)) / RAD;
+    for (let i = 0; i < GRID; i++) fn(x0 + (i + 0.5) / GRID * (x1 - x0), y);
+  }
+}
+const rectArea = ([x0, y0, x1, y1]) => (x1 - x0) * RAD * (Math.sin(y1 * RAD) - Math.sin(y0 * RAD));  // on the unit sphere
+function boxShares(geom, box) {  // {inside: share of the image in the box, cover: share of the box it covers}, or null
+  const P = prepPolys(geom, (box[0] + box[2]) / 2);
+  if (!P.length) return null;
+  const ub = [Math.min(...P.map(p => p.b[0])), Math.min(...P.map(p => p.b[1])), Math.max(...P.map(p => p.b[2])), Math.max(...P.map(p => p.b[3]))];
+  if (ub[2] - ub[0] <= 0 || ub[3] - ub[1] <= 0) return null;
+  let nU = 0, nUB = 0;  // the image's own area, counted over its bounds, and the part of it in the box
+  eachCell(ub, (x, y) => { if (inPolys(P, x, y)) { nU++; if (x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3]) nUB++; } });
+  if (!nU) return null;
+  const aU = rectArea(ub) * nU / GRID ** 2, aB = rectArea(box);
+  if (aU <= aB) { const inside = nUB / nU; return {inside, cover: Math.min(1, inside * aU / aB)}; }
+  let nBU = 0;  // the box is the smaller: count it instead
+  eachCell(box, (x, y) => { if (inPolys(P, x, y)) nBU++; });
+  const cover = nBU / GRID ** 2;
+  return {inside: Math.min(1, cover * aB / aU), cover};
+}
+const meets = (a, q) => q.cond === "inside" ? a.inside * 100 >= q.pct - 1e-9 : q.cond === "covers" ? a.cover * 100 >= q.pct - 1e-9 : a.inside > 0;
+function boxPick(rows, q, n) {  // the newest n rows meeting the box's condition; shares are counted only as far as needed
+  const out = []; let checked = 0, missing = 0;
+  for (const r of rows) {
+    if (out.length >= n) break;
+    checked++;
+    r.area = boxShares(r.geometry, q.box);
+    if (!r.area) { missing++; if (q.cond === "any") out.push(r); continue; }
+    if (meets(r.area, q)) out.push(r);
+  }
+  return {rows: out, checked, missing, total: rows.length};
+}
+const fmtPct = v => v > 0 && v < 0.01 ? "< 1 %" : `${Math.floor(v * 100 + 1e-9)} %`;  // floored, as the condition is tested
+
+// One row per ACQUISITION in a box: the products one pass imaged over it (frames, tiles, granules,
+// bursts) joined, so "covers the box" is asked of the pass, not of wherever the archive cut a frame.
+// "Inside the box" is asked of each product on its own (q.join false): a pass's joined strip is
+// rarely inside anything. key(r) names the track; a gap of more than gapMin minutes is another pass.
+const minuteOf = r => Date.parse(`${r.date}T${String(r.time || "00:00:00").slice(0, 8)}Z`) / 6e4;
+function joinAcq(rows, q, key, unit, what, gapMin = 15) {
+  if (!q.join) return rows.slice().sort(newest);
+  const groups = new Map();
+  for (const r of rows) { const k = JSON.stringify(key(r)); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+  const out = [];
+  for (const g of groups.values()) {
+    g.sort((a, b) => minuteOf(a) - minuteOf(b));
+    let cur = [];
+    for (const r of g) {
+      if (cur.length && minuteOf(r) - minuteOf(cur[cur.length - 1]) > gapMin) { out.push(joinRows(cur, q, unit, what)); cur = []; }
+      cur.push(r);
+    }
+    if (cur.length) out.push(joinRows(cur, q, unit, what));
+  }
+  return out.sort(newest);
+}
+function joinRows(g, q, unit, what) {
+  if (g.length === 1) return g[0];
+  const cx = (q.box[0] + q.box[2]) / 2, cy = (q.box[1] + q.box[3]) / 2;
+  const off = r => {  // how far a part's middle is from the box's: the nearest one lends its quick look
+    const P = prepPolys(r.geometry, cx);
+    if (!P.length) return Infinity;
+    const x = (Math.min(...P.map(p => p.b[0])) + Math.max(...P.map(p => p.b[2]))) / 2, y = (Math.min(...P.map(p => p.b[1])) + Math.max(...P.map(p => p.b[3]))) / 2;
+    return Math.hypot((x - cx) * Math.cos(cy * RAD), y - cy) + (r.quicklook ? 0 : 1e3);
+  };
+  const lead = g.reduce((a, b) => off(b) < off(a) ? b : a);
+  const seen = new Set(), files = [];
+  for (const r of g) for (const f of r.files || []) if (!seen.has(f.href)) { seen.add(f.href); files.push({...f, group: f.group || r.part || r.scene_id || ""}); }
+  return {...lead, date: g[0].date, time: g[0].time, geometry: multiGeom(g.map(r => r.geometry)), files, parts: g.length,
+    what: what ? what(g, lead) : `${lead.what} · ${g.length} ${unit}`};
+}
+const meanOf = (g, f) => { const v = g.map(f).filter(x => x != null && isFinite(x)).map(Number); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+
 // ── the sensors ─────────────────────────────────────────────────────────────────────────────
-// Each: search(lon, lat, n, flt) → {rows, window}; a row carries date, time, quicklook, geometry
-// (GeoJSON, for the footprint), what (a few words) and files ([{label, href, size, how}]).
+// Each: search(q, n, flt) → {rows, window}; q is the place (a point or a box, above). A row carries
+// date, time, quicklook, geometry (GeoJSON, for the footprint), what (a few words) and files
+// ([{label, href, size, how, group}]).
 const SENSORS = {};
 
-// Sentinel-1 (ASF): the burst over the point (complex) and/or the GRD frame (detected)
-SENSORS.s1 = {name: "Sentinel-1 (C-band, ASF)", colour: "#d4a72c", async search(lon, lat, n, flt) {
+// Sentinel-1 (ASF): the bursts over the place (complex) and/or the GRD frames (detected), one row a pass
+SENSORS.s1 = {name: "Sentinel-1 (C-band, ASF)", colour: "#d4a72c", async search(q, n, flt) {
   const types = pick(flt, "s1", "type"), modes = (flt || {}).mode || [], passes = (flt || {}).pass || [];
-  return widening("s1", n, !!flt, async (start, end) => {
-    const base = {platform: "SENTINEL-1", intersectsWith: `POINT(${lon} ${lat})`, start, end: `${end}T23:59:59Z`, maxResults: 250, output: "geojson"};
+  return widening("s1", n, !!flt, async (start, end, ctx) => {
+    const max = q.box ? 2000 : 250;
+    const base = {platform: "SENTINEL-1", intersectsWith: qWKT(q), start, end: `${end}T23:59:59Z`, maxResults: max, output: "geojson"};
     if (modes.length) base.beamMode = modes.join(",");
     if (passes.length === 1) base.flightDirection = passes[0].toUpperCase();
-    const asf = async extra => (await getJSON(ASF + "?" + new URLSearchParams({...base, ...extra}))).features || [];
+    const asf = async extra => {
+      const f = (await getJSON(ASF + "?" + new URLSearchParams({...base, ...extra}))).features || [];
+      if (f.length >= max) ctx.capped = max;  // ASF answers newest first
+      return f;
+    };
     const [frames, bursts] = await Promise.all([asf({processingLevel: "GRD_HD,GRD_MD"}), types.includes("BURST") ? asf({processingLevel: "BURST"}) : []]);
     const browse = {};
     for (const f of frames) {
@@ -291,42 +473,51 @@ SENSORS.s1 = {name: "Sentinel-1 (C-band, ASF)", colour: "#d4a72c", async search(
     const rows = new Map();
     for (const f of bursts) {
       const p = f.properties, day = String(p.startTime).slice(0, 10), path = p.pathNumber, pol = String(p.polarization || "");
-      const key = `BURST|${day}|${path}`;
+      const key = `BURST|${day}|${path}${q.box && !q.join ? `|${(p.burst || {}).fullBurstID}` : ""}`;  // "inside": each burst on its own
       if (!rows.has(key)) rows.set(key, {product: "BURST", date: day, time: String(p.startTime).slice(11, 19), relative_orbit: path,
         flight_dir: String(p.flightDirection || "").toLowerCase(), mode: String(p.beamModeType || "IW").toUpperCase().slice(0, 2),
-        burst_id: (p.burst || {}).fullBurstID, pols: [], quicklook: browse[`${day}|${path}`] || null, geometry: f.geometry, files: []});
-      const r = rows.get(key);
+        burst_id: (p.burst || {}).fullBurstID, pols: [], quicklook: browse[`${day}|${path}`] || null, geometry: f.geometry, files: [], geoms: [], seen: new Set()});
+      const r = rows.get(key), bid = `${(p.burst || {}).fullBurstID || ""}|${String(p.startTime)}`;
+      if (!r.seen.has(bid)) { r.seen.add(bid); r.geoms.push(f.geometry); }  // a burst comes once per polarisation
       if (pol && !r.pols.includes(pol)) r.pols.push(pol);
       const parts = String(p.url || "").split("/");  // …/<scene>/IW1/VV/5.tiff
       const tag = `${pol} ${parts[parts.length - 3] || ""} #${String(parts[parts.length - 1] || "").replace(/\.tiff$/, "")}`;
       if (p.url) r.files.push({label: `${tag} SLC burst (GeoTIFF)`, href: p.url, size: p.bytes, how: "earthdata"});
       for (const x of p.additionalUrls || []) r.files.push({label: `${tag} annotation (XML)`, href: x, how: "earthdata"});
     }
-    if (types.includes("GRD")) for (const f of frames) {
-      const p = f.properties, day = String(p.startTime).slice(0, 10), key = `GRD|${day}|${p.pathNumber}`;
+    if (types.includes("GRD")) for (const f of q.box ? frames.slice().reverse() : frames) {  // in a box, a pass's frames are joined (earliest first)
+      const p = f.properties, day = String(p.startTime).slice(0, 10), key = q.box && !q.join ? `GRD|${p.sceneName}` : `GRD|${day}|${p.pathNumber}`;
+      const file = p.url ? [{label: "GRD product (zip)", href: p.url, size: p.bytes, how: "earthdata", group: q.join ? p.sceneName : undefined}] : [];
       if (!rows.has(key)) rows.set(key, {product: "GRD", date: day, time: String(p.startTime).slice(11, 19), relative_orbit: p.pathNumber,
         flight_dir: String(p.flightDirection || "").toLowerCase(), mode: String(p.beamModeType || "").toUpperCase(), scene_id: p.sceneName,
         pols: String(p.polarization || "").split(/[+\s]+/).filter(Boolean), quicklook: first(p.browse) || null, geometry: f.geometry,
-        files: p.url ? [{label: "GRD product (zip)", href: p.url, size: p.bytes, how: "earthdata"}] : []});
+        files: file, geoms: [f.geometry], seen: new Set([p.sceneName])});
+      else if (q.join) {
+        const r = rows.get(key);
+        if (!r.seen.has(p.sceneName)) { r.seen.add(p.sceneName); r.geoms.push(f.geometry); r.files.push(...file); }
+      }
     }
     const out = [];
     for (const r of rows.values()) {
       r.pol = polCode(r.pols); r.pass = r.flight_dir;
-      r.what = `${r.product === "GRD" ? "GRD" : "burst"} ${r.mode} ${r.pols.join("+")} ${r.flight_dir} · orbit ${r.relative_orbit}`;
+      const pieces = q.join && r.seen.size > 1 ? ` · ${r.seen.size} ${r.product === "GRD" ? "frames" : "bursts"}` : q.box && r.product === "BURST" ? ` · burst ${r.burst_id || "?"}` : "";
+      if (q.box && r.geoms.length > 1) r.geometry = multiGeom(r.geoms);
+      delete r.geoms; delete r.seen;
+      r.what = `${r.product === "GRD" ? "GRD" : "burst"} ${r.mode} ${r.pols.join("+")} ${r.flight_dir} · orbit ${r.relative_orbit}${pieces}`;
       if (keep(r, flt, {mode: "mode", pol: "pol", pass: "pass"})) out.push(r);
     }
     return out.sort(newest);
-  });
+  }, q);
 }};
 
 // Sentinel-2 (Earth Search on AWS): one scene per pass, the clearest
-SENSORS.s2 = {name: "Sentinel-2 (optical, Earth Search)", colour: "#1e7b3a", async search(lon, lat, n, flt) {
+SENSORS.s2 = {name: "Sentinel-2 (optical, Earth Search)", colour: "#1e7b3a", async search(q, n, flt) {
   const cloud = Number(pick(flt, "s2", "cloud")[0]);
-  return widening("s2", n, !!flt, async (start, end) => {
-    const d = await postJSON(EARTH_SEARCH, {collections: ["sentinel-2-l2a"], intersects: {type: "Point", coordinates: [lon, lat]},
+  return widening("s2", n, !!flt, async (start, end, ctx) => {
+    const feats = await stacSearch(EARTH_SEARCH, {collections: ["sentinel-2-l2a"], intersects: qGeom(q),
       datetime: `${start}T00:00:00Z/${end}T23:59:59Z`, query: {"eo:cloud_cover": {lte: cloud}}, limit: 100,
-      sortby: [{field: "properties.datetime", direction: "desc"}]});
-    const rows = (d.features || []).map(f => {
+      sortby: [{field: "properties.datetime", direction: "desc"}]}, q.box ? 600 : 100, ctx);
+    const rows = feats.map(f => {
       const p = f.properties || {}, a = f.assets || {};
       const files = [];
       if (a.visual) files.push({label: "true colour 10 m (GeoTIFF)", href: a.visual.href});
@@ -336,26 +527,39 @@ SENSORS.s2 = {name: "Sentinel-2 (optical, Earth Search)", colour: "#1e7b3a", asy
       }
       const self = (f.links || []).find(l => l.rel === "self");
       if (self) files.push({label: "STAC item (JSON)", href: self.href});
-      return {scene_id: f.id, date: String(p.datetime || "").slice(0, 10), time: String(p.datetime || "").slice(11, 19), cloud: p["eo:cloud_cover"],
-        quicklook: (a.thumbnail || {}).href || null, geometry: f.geometry, files,
-        what: `cloud ${p["eo:cloud_cover"] == null ? "?" : Number(p["eo:cloud_cover"]).toFixed(0)} % · tile ${String(p["grid:code"] || "").replace(/^MGRS-/, "") || f.id.split("_")[1] || ""}`};
+      const tile = String(p["grid:code"] || "").replace(/^MGRS-/, "") || f.id.split("_")[1] || "";
+      return {scene_id: f.id, part: `tile ${tile}`, tile, datatake: p["s2:datatake_id"] || p.platform, date: String(p.datetime || "").slice(0, 10),
+        time: String(p.datetime || "").slice(11, 19), cloud: p["eo:cloud_cover"], quicklook: (a.thumbnail || {}).href || null, geometry: f.geometry, files,
+        what: `cloud ${p["eo:cloud_cover"] == null ? "?" : Number(p["eo:cloud_cover"]).toFixed(0)} % · tile ${tile}`};
     });
-    return onePer(rows, r => r.date, r => r.cloud == null ? 101 : r.cloud);
-  });
+    const clearest = r => r.cloud == null ? 101 : r.cloud;
+    if (!q.box) return onePer(rows, r => r.date, clearest);
+    return joinAcq(onePer(rows, r => [r.date, r.tile], clearest), q, r => [r.datatake], "tiles", g => {
+      const c = meanOf(g, r => r.cloud);
+      return `cloud ${c == null ? "?" : c.toFixed(0)} % (mean) · ${g.length} tiles: ${g.map(r => r.tile).join(", ")}`;
+    }, 30);
+  }, q);
 }};
 
 // NISAR (NASA's CMR STAC at ASF): GCOV unless another product is asked
 const NISAR_MATURITY = [["", "final"], ["_PROVISIONAL", "provisional"], ["_BETA", "beta"]];
-SENSORS.nisar = {name: "NISAR (L-band, ASF)", colour: "#c2410c", async search(lon, lat, n, flt) {
+SENSORS.nisar = {name: "NISAR (L-band, ASF)", colour: "#c2410c", async search(q, n, flt) {
   const prods = pick(flt, "nisar", "type"), mats = (flt || {}).maturity || NISAR_MATURITY.map(m => m[1]);
-  const box = [lon - 0.001, lat - 0.001, lon + 0.001, lat + 0.001].join(",");
-  return widening("nisar", n, !!flt, async (start, end) => {
+  const box = qBBox(q);
+  return widening("nisar", n, !!flt, async (start, end, ctx) => {
     const asks = [];
     for (const prod of prods) for (const [suffix, maturity] of NISAR_MATURITY) if (mats.includes(maturity)) asks.push([prod, suffix, maturity]);
     const lists = await Promise.all(asks.map(async ([prod, suffix, maturity]) => {
       const coll = `NISAR_${prod === "RSLC" ? "L1" : "L2"}_${prod}${suffix}_V1_1`;
-      const d = await getJSON(CMR_STAC + "?" + new URLSearchParams({collections: coll, bbox: box, datetime: `${start}T00:00:00Z/${end}T23:59:59Z`, limit: 200}));
-      return (d.features || []).map(it => {
+      let d = await getJSON(CMR_STAC + "?" + new URLSearchParams({collections: coll, bbox: box, datetime: `${start}T00:00:00Z/${end}T23:59:59Z`, limit: 200}));
+      const feats = [...(d.features || [])];
+      while (q.box && feats.length < 1000) {  // CMR STAC pages by GET
+        const nx = (d.links || []).find(l => l.rel === "next");
+        if (!nx || !(d.features || []).length) break;
+        d = await getJSON(nx.href); feats.push(...(d.features || []));
+      }
+      if (q.box && feats.length >= 1000) ctx.capped = 1000;
+      return feats.map(it => {
         const f = it.id.split("_"), assets = Object.values(it.assets || {});
         const pngs = assets.filter(a => String(a.href).startsWith("https") && String(a.href).endsWith(".png"));
         const ql = (pngs.find(a => a.href.endsWith("_LATLON_thumbnail.png")) || pngs.find(a => (a.roles || []).includes("thumbnail")) || pngs.find(a => /browse/i.test(a.href)) || {}).href || null;
@@ -363,43 +567,50 @@ SENSORS.nisar = {name: "NISAR (L-band, ASF)", colour: "#c2410c", async search(lo
           .map(a => ({label: `${a.href.split("/").pop().split(".").pop().toUpperCase()} product`, href: a.href, how: "earthdata"}));
         const t = String(it.properties.datetime || it.properties.start_datetime || "");
         return {scene_id: it.id, product: prod, maturity, date: t.slice(0, 10), time: t.slice(11, 19), track: f.length > 6 ? f[5] : null,
+          frame: f.length > 7 ? f[7] : it.id, part: `frame ${f.length > 7 ? f[7] : "?"}`,
           pass: {A: "ascending", D: "descending"}[f.length > 6 ? f[6] : ""] || "", quicklook: ql, geometry: it.geometry, files,
-          what: `${prod} ${maturity} · track ${f.length > 6 ? f[5] : "?"} ${f.length > 6 ? ({A: "asc", D: "desc"}[f[6]] || "") : ""}`};
+          what: `${prod} ${maturity} · track ${f.length > 6 ? f[5] : "?"} ${f.length > 6 ? ({A: "asc", D: "desc"}[f[6]] || "") : ""}${q.box ? ` · frame ${f.length > 7 ? f[7] : "?"}` : ""}`};
       });
     }));
-    const rows = lists.flat().filter(r => keep(r, flt, {pass: "pass"}));
-    return onePer(rows, r => [r.date, r.track, r.product], r => r.quicklook ? 0 : 1);
-  });
+    const rows = lists.flat().filter(r => keep(r, flt, {pass: "pass"})), withQl = r => r.quicklook ? 0 : 1;
+    if (!q.box) return onePer(rows, r => [r.date, r.track, r.product], withQl);
+    return joinAcq(onePer(rows, r => [r.date, r.track, r.product, r.frame], withQl), q, r => [r.track, r.product], "frames",
+      (g, lead) => `${lead.what.replace(/ · frame \S+$/, "")} · frames ${g.map(r => r.frame).join(", ")}`);
+  }, q);
 }};
 
 // BIOMASS (ESA MAAP STAC): P-band; none over North America or Europe (radar off there)
 const BIOMASS_PRODUCTS = {SCS: "BiomassLevel1a", DGM: "BiomassLevel1b", STA: "BiomassLevel1c", L2A: "BiomassLevel2a"};
 const biomassMasked = (lon, lat) => (lon >= -170 && lon <= -50 && lat >= 15 && lat <= 85) || (lon >= -25 && lon <= 45 && lat >= 34 && lat <= 72);
-SENSORS.biomass = {name: "BIOMASS (P-band, ESA)", colour: "#5b7a1e", async search(lon, lat, n, flt) {
+SENSORS.biomass = {name: "BIOMASS (P-band, ESA)", colour: "#5b7a1e", async search(q, n, flt) {
   const prods = pick(flt, "biomass", "type").filter(p => BIOMASS_PRODUCTS[p]);
-  const res = await widening("biomass", n, !!flt, async (start, end) => {
+  const res = await widening("biomass", n, !!flt, async (start, end, ctx) => {
     const lists = await Promise.all(prods.map(async prod => {
-      const d = await postJSON(MAAP_STAC, {collections: [BIOMASS_PRODUCTS[prod]], intersects: {type: "Point", coordinates: [lon, lat]},
-        datetime: `${start}T00:00:00Z/${end}T23:59:59Z`, limit: 100, sortby: [{field: "datetime", direction: "desc"}]});
-      return (d.features || []).map(f => {
+      const feats = await stacSearch(MAAP_STAC, {collections: [BIOMASS_PRODUCTS[prod]], intersects: qGeom(q),
+        datetime: `${start}T00:00:00Z/${end}T23:59:59Z`, limit: 100, sortby: [{field: "datetime", direction: "desc"}]}, q.box ? 500 : 100, ctx);
+      return feats.map(f => {
         const p = f.properties || {}, a = f.assets || {}, ptype = String(p["product:type"] || "");
         const m = /^(S\d)_([A-Z]+)_+(\w+)$/.exec(ptype), t = String(p.datetime || p.start_datetime || "");
         const self = ((f.links || []).find(l => l.rel === "self") || {}).href;
         const ql = (a.quicklook_jpg || a.thumbnail || {}).href || null;
         const files = [];
-        if ((a.product || {}).href) files.push({label: "whole product (zip, ESA MAAP login)", href: a.product.href, how: "maap", name: `${f.id}.zip`});
+        // a MANUAL download (Pat, 2026-11-30): ESA serves the files only to a browser signed in on its
+        // own site, so the page links the Explorer and names the product instead of the zip itself
+        if ((a.product || {}).href) files.push({label: "whole product (zip)", href: MAAP_SIGNIN, how: "maap", name: f.id});
         if (ql) files.push({label: "quick look (JPEG)", href: ql});
         if (self) files.push({label: "STAC item (JSON)", href: self});
         return {scene_id: f.id, product: prod, product_type: ptype, variant: m ? m[3] : "", kind: ptype.startsWith("FP_") ? ptype.split("_")[1] : "",
-          date: t.slice(0, 10), time: t.slice(11, 19), pass: String(p["sat:orbit_state"] || "").toLowerCase(),
+          date: t.slice(0, 10), time: t.slice(11, 19), pass: String(p["sat:orbit_state"] || "").toLowerCase(), orbit: p["sat:absolute_orbit"],
           phase: String(p["eofeos:mission_phase"] || "").toLowerCase(), quicklook: ql, geometry: f.geometry, files,
           what: `${ptype} · ${String(p["sat:orbit_state"] || "")} · ${String(p["eofeos:mission_phase"] || "").toLowerCase()}`};
       });
     }));
-    const rows = lists.flat().filter(r => keep(r, flt, {pass: "pass"}));
-    return onePer(rows, r => [r.date, r.time.slice(0, 5), r.product, r.kind], r => (r.variant !== "1S" ? 2 : 0) + (r.quicklook ? 0 : 1));
-  });
-  if (!res.rows.length && biomassMasked(lon, lat)) res.note = "BIOMASS does not image North America or Europe (its radar is switched off there), so nothing is expected here.";
+    const rows = lists.flat().filter(r => keep(r, flt, {pass: "pass"})), rank = r => (r.variant !== "1S" ? 2 : 0) + (r.quicklook ? 0 : 1);
+    if (!q.box) return onePer(rows, r => [r.date, r.time.slice(0, 5), r.product, r.kind], rank);
+    return joinAcq(onePer(rows, r => [r.date, r.time, r.product, r.kind], rank), q, r => [r.product, r.kind, r.orbit ?? r.pass], "frames",
+      (g, lead) => `${lead.what} · orbit ${lead.orbit ?? "?"} · ${g.length} frames`);
+  }, q);
+  if (!res.rows.length && biomassMasked(q.lon, q.lat)) res.note = "BIOMASS does not image North America or Europe (its radar is switched off there), so nothing is expected here.";
   return res;
 }};
 
@@ -416,23 +627,30 @@ async function pcToken() {
 const landsatPreview = id => "https://planetarycomputer.microsoft.com/api/data/v1/item/preview.png?" + new URLSearchParams([
   ["collection", "landsat-c2-l2"], ["item", id], ["assets", "red"], ["assets", "green"], ["assets", "blue"], ["nodata", "0"],
   ["color_formula", "gamma RGB 2.7, saturation 1.5, sigmoidal RGB 15 0.55"]]);
-SENSORS.landsat = {name: "Landsat 8/9 (30 m optical)", colour: "#2563a8", async search(lon, lat, n, flt) {
+SENSORS.landsat = {name: "Landsat 8/9 (30 m optical)", colour: "#2563a8", async search(q, n, flt) {
   const cloud = Number(pick(flt, "landsat", "cloud")[0]), plats = (flt || {}).platform || ["landsat-8", "landsat-9"];
-  return widening("landsat", n, !!flt, async (start, end) => {
-    const d = await postJSON(PC_STAC, {collections: ["landsat-c2-l2"], limit: 100, intersects: {type: "Point", coordinates: [lon, lat]},
+  return widening("landsat", n, !!flt, async (start, end, ctx) => {
+    const feats = await stacSearch(PC_STAC, {collections: ["landsat-c2-l2"], limit: 100, intersects: qGeom(q),
       datetime: `${start}T00:00:00Z/${end}T23:59:59Z`, query: {"eo:cloud_cover": {lte: cloud}, platform: {in: plats}},
-      sortby: [{field: "datetime", direction: "desc"}]});
-    const rows = (d.features || []).map(f => {
+      sortby: [{field: "datetime", direction: "desc"}]}, q.box ? 600 : 100, ctx);
+    const rows = feats.map(f => {
       const p = f.properties || {}, a = f.assets || {}, pv = (a.rendered_preview || {}).href || landsatPreview(f.id);
       const files = [];
       if (pv) files.push({label: "larger preview (PNG)", href: `${pv}&max_size=1600`});
       for (const [k, v] of Object.entries(a)) if (/image\/tiff/.test(v.type || "")) files.push({label: `${k} (GeoTIFF)`, href: v.href, how: "pc"});
-      return {scene_id: f.id, date: String(p.datetime || "").slice(0, 10), time: String(p.datetime || "").slice(11, 19), cloud: p["eo:cloud_cover"],
+      const pr = `${p["landsat:wrs_path"] || "?"}/${p["landsat:wrs_row"] || "?"}`;
+      return {scene_id: f.id, part: `path/row ${pr}`, wrs: pr, wrs_path: p["landsat:wrs_path"], date: String(p.datetime || "").slice(0, 10),
+        time: String(p.datetime || "").slice(11, 19), cloud: p["eo:cloud_cover"],
         platform: p.platform, quicklook: pv ? `${pv}&max_size=384` : null, geometry: f.geometry, files,
-        what: `${String(p.platform || "").replace("landsat-", "L")} · cloud ${p["eo:cloud_cover"] == null ? "?" : Number(p["eo:cloud_cover"]).toFixed(0)} %`};
+        what: `${String(p.platform || "").replace("landsat-", "L")} · cloud ${p["eo:cloud_cover"] == null ? "?" : Number(p["eo:cloud_cover"]).toFixed(0)} %${q.box ? ` · path/row ${pr}` : ""}`};
     });
-    return onePer(rows, r => r.date, r => r.cloud == null ? 101 : r.cloud);
-  });
+    const clearest = r => r.cloud == null ? 101 : r.cloud;
+    if (!q.box) return onePer(rows, r => r.date, clearest);
+    return joinAcq(rows, q, r => [r.platform, r.wrs_path], "scenes", g => {
+      const c = meanOf(g, r => r.cloud);
+      return `${String(g[0].platform || "").replace("landsat-", "L")} · cloud ${c == null ? "?" : c.toFixed(0)} % (mean) · ${g.length} scenes: ${g.map(r => r.wrs).join(", ")}`;
+    });
+  }, q);
 }};
 
 // MODIS / VIIRS (NASA CMR passes, GIBS's picture of the day)
@@ -446,26 +664,37 @@ function gibs(layer, day, lon, lat, px = 384) {
   return GIBS + "?" + new URLSearchParams({REQUEST: "GetSnapshot", TIME: day, CRS: "EPSG:4326", LAYERS: layer,
     BBOX: `${(lat - d).toFixed(4)},${(lon - dl).toFixed(4)},${(lat + d).toFixed(4)},${(lon + dl).toFixed(4)}`, WRAP: "day", FORMAT: "image/jpeg", WIDTH: px, HEIGHT: px});
 }
+function gibsBox(layer, day, b, px = 384) {  // the day's picture over a box (a little wider), true to shape
+  const pw = (b[2] - b[0]) * 0.1, ph = (b[3] - b[1]) * 0.1, w = (b[2] - b[0] + 2 * pw) * Math.cos((b[1] + b[3]) / 2 * RAD), h = b[3] - b[1] + 2 * ph;
+  const W = w >= h ? px : Math.max(64, Math.round(px * w / h)), H = h >= w ? px : Math.max(64, Math.round(px * h / w));
+  return GIBS + "?" + new URLSearchParams({REQUEST: "GetSnapshot", TIME: day, CRS: "EPSG:4326", LAYERS: layer,
+    BBOX: `${(b[1] - ph).toFixed(4)},${(b[0] - pw).toFixed(4)},${(b[3] + ph).toFixed(4)},${(b[2] + pw).toFixed(4)}`, WRAP: "day", FORMAT: "image/jpeg", WIDTH: W, HEIGHT: H});
+}
 const cmrData = e => (e.links || []).filter(l => String(l.href || "").startsWith("https") && String(l.rel || "").endsWith("/data#"));
-SENSORS.modis = {name: "MODIS / VIIRS (daily, 250-375 m)", colour: "#0f8a8a", async search(lon, lat, n, flt) {
-  const sats = pick(flt, "modis", "satellite");
-  return widening("modis", n, false, async (start, end) => {
+SENSORS.modis = {name: "MODIS / VIIRS (daily, 250-375 m)", colour: "#0f8a8a", async search(q, n, flt) {
+  const sats = pick(flt, "modis", "satellite"), {lon, lat} = q;
+  return widening("modis", n, false, async (start, end, ctx) => {
     const lists = await Promise.all(sats.map(async sat => {
       const [short, layer, label] = DAILY[sat];
-      const d = await getJSON(CMR_GRANULES + "?" + new URLSearchParams({short_name: short, point: `${lon},${lat}`, day_night_flag: "day",
-        temporal: `${start}T00:00:00Z,${end}T23:59:59Z`, sort_key: "-start_date", page_size: 60}));
-      return ((d.feed || {}).entry || []).map(e => {
-        const t = String(e.time_start || ""), day = t.slice(0, 10);
-        const wv = `${WORLDVIEW}?v=${lon - 1.5},${lat - 1},${lon + 1.5},${lat + 1}&t=${day}&l=${layer}`;
-        return {satellite: sat, date: day, time: t.slice(11, 19), quicklook: gibs(layer, day, lon, lat),
+      const size = q.box ? 500 : 60;
+      const d = await getJSON(CMR_GRANULES + "?" + new URLSearchParams({short_name: short, ...(q.box ? {bounding_box: qBBox(q)} : {point: `${lon},${lat}`}),
+        day_night_flag: "day", temporal: `${start}T00:00:00Z,${end}T23:59:59Z`, sort_key: "-start_date", page_size: size}));
+      const entries = (d.feed || {}).entry || [];
+      if (q.box && entries.length >= size) ctx.capped = size;
+      return entries.map(e => {
+        const t = String(e.time_start || ""), day = t.slice(0, 10), b = q.box;
+        const wv = b ? `${WORLDVIEW}?v=${b.map(r5).join(",")}&t=${day}&l=${layer}` : `${WORLDVIEW}?v=${lon - 1.5},${lat - 1},${lon + 1.5},${lat + 1}&t=${day}&l=${layer}`;
+        return {satellite: sat, label, date: day, time: t.slice(11, 19), quicklook: b ? gibsBox(layer, day, b) : gibs(layer, day, lon, lat),
+          geometry: b ? cmrGeometryAll(e) : undefined, part: `granule ${t.slice(11, 16)} UTC`,
           files: [{label: "Worldview (the day's picture)", href: wv}, ...cmrData(e).map(l => ({label: "swath granule (HDF/netCDF)", href: l.href, how: "earthdata"}))],
           what: `${label} ${t.slice(11, 16)} UTC`};
       });
     }));
+    if (q.box) return joinAcq(lists.flat(), q, r => [r.satellite], "granules", g => `${g[0].label} ${g[0].time.slice(0, 5)} UTC · ${g.length} granules`, 20);
     const best = new Map();  // one row per satellite and day, the latest pass
     for (const r of lists.flat()) { const k = `${r.satellite}|${r.date}`; if (!best.has(k) || r.time > best.get(k).time) best.set(k, r); }
     return [...best.values()].sort(newest);
-  });
+  }, q);
 }};
 
 // SWOT (NASA CMR): each granule's own footprint is tested (CMR's point search returns the
@@ -493,43 +722,73 @@ function cmrGeometry(e) {
   for (let i = 0; i + 1 < v.length; i += 2) ring.push([v[i + 1], v[i]]);
   return {type: "Polygon", coordinates: [ring]};
 }
-SENSORS.swot = {name: "SWOT (water heights, Ka-band)", colour: "#4338ca", async search(lon, lat, n, flt) {
-  const prods = pick(flt, "swot", "type");
-  async function granules(short, start, end) {
-    const out = [];
+function cmrGeometryAll(e) {  // every polygon and box of a CMR granule; ones wider than half the globe left out
+  const polys = [];
+  for (const rings of e.polygons || []) {
+    const rs = rings.map(r => { const v = String(r).split(/\s+/).map(Number), ring = []; for (let i = 0; i + 1 < v.length; i += 2) ring.push([v[i + 1], v[i]]); return ring; });
+    if (rs[0] && rs[0].length >= 3) polys.push(rs);
+  }
+  for (const b of e.boxes || []) {
+    const [s, w, nn, ee] = String(b).split(/\s+/).map(Number);
+    if (ee > w && ee - w < 180) polys.push([[[w, s], [ee, s], [ee, nn], [w, nn], [w, s]]]);
+  }
+  const g = {type: "MultiPolygon", coordinates: polys.filter(p => { const xs = p[0].map(c => c[0]); return Math.max(...xs) - Math.min(...xs) < 180; })};
+  return g.coordinates.length ? g : null;
+}
+function meetsBox(g, box) {  // a footprint's bounds overlap the box
+  return prepPolys(g, (box[0] + box[2]) / 2).some(p => p.b[0] <= box[2] && p.b[2] >= box[0] && p.b[1] <= box[3] && p.b[3] >= box[1]);
+}
+SENSORS.swot = {name: "SWOT (water heights, Ka-band)", colour: "#4338ca", async search(q, n, flt) {
+  const prods = pick(flt, "swot", "type"), {lon, lat} = q;
+  async function granules(short, start, end, ctx) {
+    const out = [], size = q.box ? 500 : 200;
     for (const [suffix, version] of [["_D", "D"], ["_2.0", "C"]]) {
-      const d = await getJSON(CMR_GRANULES + "?" + new URLSearchParams({short_name: short + suffix, point: `${lon},${lat}`,
-        temporal: `${start}T00:00:00Z,${end}T23:59:59Z`, sort_key: "-start_date", page_size: 200}));
-      for (const e of (d.feed || {}).entry || []) out.push([version, e]);
+      const d = await getJSON(CMR_GRANULES + "?" + new URLSearchParams({short_name: short + suffix, ...(q.box ? {bounding_box: qBBox(q)} : {point: `${lon},${lat}`}),
+        temporal: `${start}T00:00:00Z,${end}T23:59:59Z`, sort_key: "-start_date", page_size: size}));
+      const entries = (d.feed || {}).entry || [];
+      if (q.box && entries.length >= size) ctx.capped = size;
+      for (const e of entries) out.push([version, e]);
     }
     return out;
   }
-  return widening("swot", n, !!flt, async (start, end) => {
-    const rows = new Map();
-    let passes = null;
+  return widening("swot", n, !!flt, async (start, end, ctx) => {
+    const rows = new Map(), parts = [], tiles = new Set();
+    let passes = null;  // cycle|pass → the footprints of its pixel-cloud tiles over the place
     if (prods.includes("river") || prods.includes("lake")) {
-      passes = new Set();
-      for (const [, e] of await granules(SWOT_PRODUCTS.pixc[0], start, end)) {
-        const m = SWOT_ID.exec(String(e.title || ""));
-        if (m && cmrContains(e, lon, lat)) passes.add(`${m[1]}|${m[2]}`);
+      passes = new Map();
+      for (const [, e] of await granules(SWOT_PRODUCTS.pixc[0], start, end, ctx)) {
+        const m = SWOT_ID.exec(String(e.title || "")), g = q.box ? cmrGeometryAll(e) : null;
+        if (!m || (q.box ? !(g && meetsBox(g, q.box)) : !cmrContains(e, lon, lat))) continue;
+        const k = `${m[1]}|${m[2]}`;
+        if (!passes.has(k)) passes.set(k, []);
+        if (g) passes.get(k).push(g);
       }
     }
     for (const prod of prods) {
       const [short, label] = SWOT_PRODUCTS[prod];
-      for (const [version, e] of await granules(short, start, end)) {
+      for (const [version, e] of await granules(short, start, end, ctx)) {
         const title = String(e.title || e.producer_granule_id || ""), m = SWOT_ID.exec(title);
-        if (prod === "river" || prod === "lake") { if (!m || !passes.has(`${m[1]}|${m[2]}`)) continue; }
-        else if (!cmrContains(e, lon, lat)) continue;
-        const key = `${prod}|${m ? m[1] + "|" + m[2] : title}`;
-        if (rows.has(key)) continue;
-        const t = String(e.time_start || ""), size = Number(e.granule_size);
-        rows.set(key, {product: prod, date: t.slice(0, 10), time: t.slice(11, 19), quicklook: null, geometry: cmrGeometry(e),
+        let geometry = null;
+        if (prod === "river" || prod === "lake") {
+          if (!m || !passes.has(`${m[1]}|${m[2]}`)) continue;
+          geometry = q.box ? multiGeom(passes.get(`${m[1]}|${m[2]}`)) : cmrGeometry(e);
+        } else if (q.box) { geometry = cmrGeometryAll(e); if (!geometry || !meetsBox(geometry, q.box)) continue; }
+        else { if (!cmrContains(e, lon, lat)) continue; geometry = cmrGeometry(e); }
+        const key = `${prod}|${m ? m[1] + "|" + m[2] : title}`, t = String(e.time_start || ""), size = Number(e.granule_size);
+        const row = {product: prod, label, cycle: m ? m[1] : "?", pass_no: m ? m[2] : "?", part: m ? `tile ${m[3]}` : title, version,
+          date: t.slice(0, 10), time: t.slice(11, 19), quicklook: null, geometry,
           files: cmrData(e).map(l => ({label: `${label} (netCDF/zip)`, href: l.href, how: "earthdata", size: size ? size * 1e6 : 0})),
-          what: `${label} · cycle ${m ? m[1] : "?"} pass ${m ? m[2] : "?"} · version ${version} · ${t.slice(11, 16)} UTC`});
+          what: `${label} · cycle ${m ? m[1] : "?"} pass ${m ? m[2] : "?"} · version ${version} · ${t.slice(11, 16)} UTC${q.box && m ? ` · tile ${m[3]}` : ""}`};
+        if (q.box) {  // every tile of the pass over the box, each once (version D before C)
+          const tk = `${key}|${m ? m[3] : title}`;
+          if (!tiles.has(tk)) { tiles.add(tk); parts.push(row); }
+        } else if (!rows.has(key)) rows.set(key, row);
       }
     }
+    if (q.box) return joinAcq(parts, q, r => [r.product, r.cycle, r.pass_no], "tiles",
+      (g, lead) => `${lead.label} · cycle ${lead.cycle} pass ${lead.pass_no} · version ${lead.version} · ${lead.time.slice(0, 5)} UTC · ${g.length} tiles`, 30);
     return [...rows.values()].sort(newest);
-  });
+  }, q);
 }};
 
 // RCM (EODMS STAC): EXPERIMENTAL. EODMS's search service (RAPI) does not answer web pages; its
@@ -537,19 +796,19 @@ SENSORS.swot = {name: "SWOT (water heights, Ka-band)", colour: "#4338ca", async 
 // collection is found by name and the item fields read the STAC way, untested against it.
 let EODMS_COLLECTIONS = null;
 const RCM_MODES = [["SCLN", "SCLN"], ["SCSD", "SCSD"], ["SC100", "SC100"], ["SC50", "SC50"], ["SC30", "SC30"], ["16M", "16M"], ["5M", "5M"], ["3M", "3M"], ["QP", "QP"], ["FSL", "FSL"]];
-SENSORS.rcm = {name: "RCM (C-band, EODMS)", colour: "#7b4fd0", async search(lon, lat, n, flt) {
+SENSORS.rcm = {name: "RCM (C-band, EODMS)", colour: "#7b4fd0", async search(q, n, flt) {
   if (!EODMS_COLLECTIONS) {
     let d;
     try { d = await getJSON(`${EODMS_STAC}/collections`, {}, 30000); }
-    catch (e) { throw new Error(`EODMS's STAC catalogue did not answer (${e.message}; it was down when this page was written, 2026-11-27). Search and order RCM on the EODMS website meanwhile.`); }
+    catch (e) { throw new Error(`EODMS itself works, but this page cannot read it: EODMS's search service (the one its website and scripts use) does not let web pages on other sites read its answers, and its STAC catalogue, which would, is not answering (503 since 2026-11-27). Search and order RCM on the EODMS website.`); }
     EODMS_COLLECTIONS = (d.collections || []).map(c => c.id).filter(id => /rcm/i.test(id) && !/ard/i.test(id));
     if (!EODMS_COLLECTIONS.length) throw new Error("EODMS's STAC catalogue lists no RCM collection");
   }
   const types = pick(flt, "rcm", "type");
-  return widening("rcm", n, !!flt, async (start, end) => {
-    const d = await postJSON(`${EODMS_STAC}/search`, {collections: EODMS_COLLECTIONS, intersects: {type: "Point", coordinates: [lon, lat]},
-      datetime: `${start}T00:00:00Z/${end}T23:59:59Z`, limit: 200, sortby: [{field: "datetime", direction: "desc"}]});
-    const rows = (d.features || []).map(f => {
+  return widening("rcm", n, !!flt, async (start, end, ctx) => {
+    const feats = await stacSearch(`${EODMS_STAC}/search`, {collections: EODMS_COLLECTIONS, intersects: qGeom(q),
+      datetime: `${start}T00:00:00Z/${end}T23:59:59Z`, limit: 200, sortby: [{field: "datetime", direction: "desc"}]}, q.box ? 600 : 200, ctx);
+    const rows = feats.map(f => {
       const p = f.properties || {}, a = f.assets || {}, title = String(p.title || f.id);
       const beam = String(p["sar:instrument_mode"] || (/RCM\d_OK\d+_PK\d+_\d+_([A-Z0-9]+)_/.exec(title) || [])[1] || "").toUpperCase();
       const type = String(p["sar:product_type"] || ["SLC", "MLC", "GRD"].find(t => title.toUpperCase().endsWith(t)) || "").toUpperCase();
@@ -558,13 +817,14 @@ SENSORS.rcm = {name: "RCM (C-band, EODMS)", colour: "#7b4fd0", async search(lon,
       const t = String(p.datetime || p.start_datetime || "");
       const files = [{label: "order at the EODMS website", href: EODMS_SITE}];
       if (self) files.push({label: "STAC item (JSON)", href: self});
-      return {scene_id: f.id, title, date: t.slice(0, 10), time: t.slice(11, 19), product_type: type,
+      return {scene_id: f.id, title, part: title, beam, date: t.slice(0, 10), time: t.slice(11, 19), product_type: type,
         mode: (RCM_MODES.find(([pre]) => beam.startsWith(pre)) || [, ""])[1], pol: polCode(p["sar:polarizations"] || ""),
         pass: String(p["sat:orbit_state"] || "").toLowerCase(), quicklook: ql, geometry: f.geometry, files,
         what: `${type} ${beam} ${polCode(p["sar:polarizations"] || "")} ${String(p["sat:orbit_state"] || "")}`};
     });
-    return rows.filter(r => (!r.product_type || types.includes(r.product_type)) && keep(r, flt, {mode: "mode", pol: "pol", pass: "pass"})).sort(newest);
-  });
+    const kept = rows.filter(r => (!r.product_type || types.includes(r.product_type)) && keep(r, flt, {mode: "mode", pol: "pol", pass: "pass"})).sort(newest);
+    return q.box ? joinAcq(kept, q, r => [r.pass, r.beam, r.product_type], "frames") : kept;
+  }, q);
 }};
 
 const ORDER = ["rcm", "s1", "s2", "nisar", "biomass", "landsat", "modis", "swot"];
@@ -572,52 +832,6 @@ const ORDER = ["rcm", "s1", "s2", "nisar", "biomass", "landsat", "modis", "swot"
 const RCM_CREDIT = `RADARSAT Constellation Mission Imagery © Government of Canada (the year of each image). RADARSAT is an official mark of the Canadian Space Agency. Used under the <a href="https://www.asc-csa.gc.ca/eng/satellites/radarsat/access-to-data/public-user-license-agreement.asp" target="_blank" rel="noopener">RCM Public User License Agreement</a>.`;
 
 // ── downloads that need more than a link ────────────────────────────────────────────────────
-let MAAP = {access: null, until: 0, off: null};
-async function maapAccess() {
-  const off = $("#maap-token").value.trim();
-  if (!off) throw new Error("paste your ESA MAAP offline token under “Downloads and logins” first");
-  if (MAAP.access && MAAP.off === off && MAAP.until > Date.now() + 30e3) return MAAP.access;
-  const r = await fetch(MAAP_IAM, {method: "POST", body: new URLSearchParams({...MAAP_CLIENT, grant_type: "refresh_token", refresh_token: off, scope: "offline_access openid"})});
-  if (!r.ok) throw new Error(`ESA's sign-in refused the token (${r.status}): get a new one from the MAAP portal`);
-  const j = await r.json();
-  MAAP = {access: j.access_token, until: Date.now() + (j.expires_in || 300) * 1000, off};
-  return MAAP.access;
-}
-async function maapDownload(k, i, j, btn) {
-  const f = RESULTS[k].rows[i].files[j], out = btn.nextElementSibling;
-  let sink = null;
-  try {
-    // the save dialog first, while the click still counts as the person's
-    if (window.showSaveFilePicker) sink = await (await window.showSaveFilePicker({suggestedName: f.name})).createWritable();
-  } catch (e) { if (e.name === "AbortError") return; }
-  btn.disabled = true;
-  try {
-    out.textContent = " signing in…";
-    const tok = await maapAccess();
-    const r = await fetch(f.href, {headers: {Authorization: `Bearer ${tok}`}});
-    if (!r.ok) throw new Error(`ESA MAAP answered ${r.status}`);
-    const total = Number(r.headers.get("content-length")) || 0, reader = r.body.getReader(), parts = [];
-    let got = 0;
-    for (;;) {
-      const {done, value} = await reader.read();
-      if (done) break;
-      got += value.length;
-      if (sink) await sink.write(value); else parts.push(value);
-      out.textContent = ` ${fmtBytes(got)}${total ? ` of ${fmtBytes(total)}` : ""}`;
-    }
-    if (sink) await sink.close();
-    else {
-      const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(new Blob(parts)), download: f.name});
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
-    }
-    out.textContent = ` saved (${fmtBytes(got)})`;
-  } catch (e) {
-    out.textContent = ` ${e.message}`; out.className = "err small";
-    if (sink) try { await sink.abort(); } catch (x) { /* already closed */ }
-  }
-  btn.disabled = false;
-}
 async function pcOpen(k, i, j) {  // a Landsat file: signed with Microsoft's free token, then opened
   const w = window.open("about:blank", "_blank");
   try { const tok = await pcToken(); const href = RESULTS[k].rows[i].files[j].href; if (w) w.location = `${href}?${tok}`; else location.href = `${href}?${tok}`; }
@@ -625,7 +839,9 @@ async function pcOpen(k, i, j) {  // a Landsat file: signed with Microsoft's fre
 }
 
 // ── state, rendering ────────────────────────────────────────────────────────────────────────
-let POINT = null;
+let PLACE = null;  // the place last searched: {lat, lon} or a box (see qGeom)
+let MODE = store.get("sarsearch.mode", "point");  // what a tap on the map does: "point" or "box"
+const COND = Object.assign({cond: "inside", pct: {inside: 80, covers: 90}}, store.get("sarsearch.cond", {}));
 const RESULTS = {};
 const FLT = {cur: store.get("sarsearch.filters", {}), defaults: store.get("sarsearch.defaults", {}), open: null};
 let ON = store.get("sarsearch.sensors", ORDER.filter(k => k !== "rcm")).filter(k => ORDER.includes(k));
@@ -639,7 +855,7 @@ function toggleSensor(k) {
   ON = ON.includes(k) ? ON.filter(x => x !== k) : ORDER.filter(x => x === k || ON.includes(x));
   store.set("sarsearch.sensors", ON);
   sensorChips(); renderAll();
-  if (POINT && ON.includes(k) && !RESULTS[k]) runSensor(k);
+  if (PLACE && ON.includes(k) && !RESULTS[k]) runSensor(k);
 }
 function fltLabel(k, key, v) { const g = (FILTERS[k] || []).find(x => x.key === key), o = g && g.options.find(x => x[0] === v); return o ? o[1] : v; }
 function fltSummary(k) {
@@ -674,13 +890,23 @@ function fltPanel(k) {
 }
 function filesHtml(k, i, r) {
   if (!r.files.length) return `<span class="muted small">no files listed</span>`;
+  let grp = null;  // a joined pass: each product's files under its name
   return `<details><summary class="small">files (${r.files.length})</summary><ul class="files">` + r.files.map((f, j) => {
+    const head = f.group && f.group !== grp ? `<li class="grp small">${esc(f.group)}</li>` : "";
+    if (f.group) grp = f.group;
+    return head + fileLi(k, i, f, j);
+  }).join("") + `</ul></details>`;
+}
+function fileLi(k, i, f, j) {
     const size = f.size ? ` <span class="muted">${fmtBytes(f.size)}</span>` : "";
     const who = f.how === "earthdata" ? ` <span class="muted" title="opens NASA's sign-in the first time">· Earthdata</span>` : "";
-    if (f.how === "maap") return `<li><button class="small" onclick="maapDownload('${k}',${i},${j},this)">${esc(f.label)}</button><span class="small muted"></span></li>`;
+    if (f.how === "maap") return `<li class="small">${esc(f.label)}: <b>manual download</b> on <a href="${MAAP_SIGNIN}" target="_blank" rel="noopener" title="ESA serves BIOMASS files only on its own site: sign in there (free ESA EO Sign In) and look the product up">ESA MAAP Explorer ↗</a> <span class="muted">· product <code>${esc(f.name)}</code></span> <button class="link small" data-copy="${esc(f.name)}" onclick="copyName(this)">copy name</button></li>`;
     if (f.how === "pc") return `<li><button class="link small" onclick="pcOpen('${k}',${i},${j})">${esc(f.label)}</button></li>`;
     return `<li><a class="small" href="${esc(f.href)}" target="_blank" rel="noopener">${esc(f.label)}</a>${size}${who}</li>`;
-  }).join("") + `</ul></details>`;
+}
+function copyName(btn) {  // a product name to paste into another site's search
+  const s = btn.dataset.copy || "", done = () => { btn.textContent = "copied"; setTimeout(() => { btn.textContent = "copy name"; }, 1500); };
+  try { navigator.clipboard.writeText(s).then(done, () => window.prompt("Product name:", s)); } catch (e) { window.prompt("Product name:", s); }
 }
 function sectionHtml(k) {
   const s = SENSORS[k], v = RESULTS[k], open = FLT.open === k;
@@ -688,17 +914,28 @@ function sectionHtml(k) {
     + (FILTERS[k] ? ` <button type="button" class="fbtn" aria-expanded="${open}" onclick="fltToggle('${k}')">${open ? "▴" : "▾"} ${esc(fltSummary(k))}</button>` : "") + `</div>`;
   if (open) h += fltPanel(k);
   if (k === "rcm") h += `<div class="muted small">Experimental: read from EODMS's STAC catalogue; order on <a href="${EODMS_SITE}" target="_blank" rel="noopener">the EODMS website</a>. ${RCM_CREDIT}</div>`;
-  if (!POINT) return h;
+  if (!PLACE) return h;
   if (!v || v.loading) return h + `<div class="muted small">searching…</div>`;
   if (v.error) return h + `<div class="err small">${esc(v.error)}</div>`;
   if (v.note && !v.rows.length) return h + `<div class="note">${esc(v.note)}</div>`;
-  if (!v.rows.length) return h + `<div class="muted small">nothing${FLT.cur[k] ? " of these modes" : ""} over this place${v.window ? ` from ${v.window[0]} to ${v.window[1]}` : ""}</div>`;
-  return h + (v.window ? `<div class="muted small">searched ${v.window[0]} → ${v.window[1]}</div>` : "") + `<div class="cards">` + v.rows.map((r, i) => {
+  const q = PLACE, box = !!q.box;
+  const checked = box && v.checked != null ? ` · ${v.checked} ${q.join ? (v.checked === 1 ? "pass" : "passes") : (v.checked === 1 ? "product" : "products")} checked${v.missing ? `, ${v.missing} with no footprint given` : ""}` : "";
+  const capped = box && v.capped ? `<div class="note">More images than the ${v.capped} newest products ${SENSORS[k].name.replace(/ \(.*\)$/, "")} sent for these dates: older ones were not checked. Shorter dates or a smaller box reach further back.</div>` : "";
+  if (!v.rows.length) return h + `<div class="muted small">nothing${FLT.cur[k] ? " of these modes" : ""} over this ${box ? `box${condText(q)}` : "place"}${v.window ? ` from ${v.window[0]} to ${v.window[1]}` : ""}${checked}</div>` + capped;
+  return h + (v.window || checked ? `<div class="muted small">${v.window ? `searched ${v.window[0]} → ${v.window[1]}` : ""}${checked}</div>` : "") + capped + `<div class="cards">` + v.rows.map((r, i) => {
     const img = r.quicklook ? `<a class="ql" href="${esc(r.quicklook)}" target="_blank" rel="noopener" title="open the quick look"><img loading="lazy" src="${esc(r.quicklook)}" alt="${esc(s.name)} ${esc(r.date)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'qlnone',textContent:'no quick look'}))"></a>`
       : `<span class="ql"><span class="qlnone">no quick look</span></span>`;
     return `<figure class="card" data-k="${k}" data-i="${i}" onmouseenter="showFoot('${k}',${i})" onfocusin="showFoot('${k}',${i})" tabindex="-1">${img}`
-      + `<figcaption><b>${esc(r.date)}</b> <span class="muted">${esc(String(r.time || "").slice(0, 5))}</span><br><span class="muted">${esc(r.what)}</span><br>${filesHtml(k, i, r)}</figcaption></figure>`;
+      + `<figcaption><b>${esc(r.date)}</b> <span class="muted">${esc(String(r.time || "").slice(0, 5))}</span><br><span class="muted">${esc(r.what)}</span>${box ? sharesHtml(r, q) : ""}<br>${filesHtml(k, i, r)}</figcaption></figure>`;
   }).join("") + `</div>`;
+}
+function condText(q) {
+  return q.cond === "inside" ? ` with at least ${q.pct} % of an image inside it` : q.cond === "covers" ? ` that one pass covers to at least ${q.pct} %` : "";
+}
+function sharesHtml(r, q) {
+  if (!r.area) return `<br><span class="small muted">no footprint given: shares unknown</span>`;
+  const a = `${fmtPct(r.area.inside)} of it in the box`, c = `covers ${fmtPct(r.area.cover)} of the box`;
+  return `<br><span class="small muted shares">${q.cond === "inside" ? `<b>${a}</b>` : a} · ${q.cond === "covers" ? `<b>${c}</b>` : c}</span>`;
 }
 function renderSection(k) {
   const el = document.getElementById(`sec-${k}`);
@@ -711,38 +948,66 @@ function renderAll() {
 
 // ── searching ───────────────────────────────────────────────────────────────────────────────
 const PENDING = new Set();
+function boxText(b) {
+  const km = Math.round((b[2] - b[0]) * 111.32 * Math.cos((b[1] + b[3]) / 2 * RAD)), kmh = Math.round((b[3] - b[1]) * 110.57);
+  return `the box ${b[1].toFixed(3)}…${b[3].toFixed(3)} lat, ${b[0].toFixed(3)}…${b[2].toFixed(3)} lon (about ${km} × ${kmh} km)`;
+}
 function statusLine() {
-  if (!POINT) return;
-  const where = `${POINT.lat.toFixed(4)}, ${POINT.lon.toFixed(4)}`;
-  if (PENDING.size) { $("#status").textContent = `Searching at ${where}: ${PENDING.size} of ${ON.length} still answering…`; return; }
+  if (!PLACE) return;
+  const where = PLACE.box ? boxText(PLACE.box) : `${PLACE.lat.toFixed(4)}, ${PLACE.lon.toFixed(4)}`;
+  if (PENDING.size) { $("#status").textContent = `Searching ${PLACE.box ? "" : "at "}${where}: ${PENDING.size} of ${ON.length} still answering…`; return; }
   const got = ON.filter(k => RESULTS[k] && !RESULTS[k].error).length, failed = ON.filter(k => RESULTS[k] && RESULTS[k].error);
-  $("#status").textContent = `At ${where}: ${got} of ${ON.length} answered${failed.length ? ` (${failed.map(k => SENSORS[k].name.replace(/ \(.*\)$/, "")).join(", ")} did not)` : ""}. Hover an image for its footprint.`;
+  $("#status").textContent = `${PLACE.box ? "In" : "At"} ${where}: ${got} of ${ON.length} answered${failed.length ? ` (${failed.map(k => SENSORS[k].name.replace(/ \(.*\)$/, "")).join(", ")} did not)` : ""}. Hover an image for its footprint${PLACE.box ? "; the dashed line is the box" : ""}.`;
 }
 async function runSensor(k) {
-  if (!POINT) return;
-  const ask = ASK, {lat, lon} = POINT, n = Number($("#nper").value) || 3;
+  if (!PLACE) return;
+  const ask = ASK, q = PLACE, n = Number($("#nper").value) || 3;
   RESULTS[k] = {loading: true};
   PENDING.add(k); statusLine();
   renderSection(k);
   let v;
-  try { v = await SENSORS[k].search(lon, lat, n, FLT.cur[k]); } catch (e) { v = {error: e.message, rows: []}; }
+  try { v = await SENSORS[k].search(q, n, FLT.cur[k]); } catch (e) { v = {error: e.message, rows: []}; }
   if (ask !== ASK) return;
   RESULTS[k] = v;
   PENDING.delete(k); statusLine();
   renderSection(k);
 }
+function readBox() {  // [w, s, e, n] from the four edges, or a sentence saying what is wrong
+  const v = ["#bw", "#bs", "#be", "#bn"].map(s => $(s).value === "" ? NaN : Number($(s).value));
+  if (v.some(x => !isFinite(x))) return "Give the box's four edges, or tap two opposite corners on the map.";
+  let [w, s, e, n] = v;
+  if (w > e) [w, e] = [e, w];
+  if (s > n) [s, n] = [n, s];
+  if (s < -90 || n > 90) return "Keep the box between latitudes −90 and 90.";
+  if (w < -180 || e > 180) return "Keep the box between longitudes −180 and 180: a box across the 180° meridian is not searched (draw it on one side).";
+  if (e - w < 0.001 || n - s < 0.001) return "The box is too small: tap two corners further apart.";
+  return [w, s, e, n];
+}
 function searchAll() {
-  const lat = Number($("#lat").value), lon = Number($("#lon").value);
-  if (!isFinite(lat) || !isFinite(lon) || $("#lat").value === "" || $("#lon").value === "" || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
-    $("#status").textContent = "Give a latitude (−90 to 90) and a longitude (−180 to 180), or tap the map."; return;
-  }
   const f = $("#from").value, t = $("#to").value;
   if (f && t && f > t) { $("#status").textContent = `The start date ${f} is after the end date ${t}.`; return; }
-  setPoint(lat, lon, false);
+  let q;
+  if (MODE === "box") {
+    const b = readBox();
+    if (typeof b === "string") { $("#status").textContent = b; return; }
+    const cond = $("#cond").value, pct = Number($("#pct").value);
+    if (cond !== "any" && !(pct > 0 && pct <= 100)) { $("#status").textContent = "Give a percent between 1 and 100."; return; }
+    q = {lat: (b[1] + b[3]) / 2, lon: (b[0] + b[2]) / 2, box: b, cond, pct: cond === "any" ? null : pct, join: cond !== "inside"};
+    showBox(b);
+    try { history.replaceState(null, "", `#box=${b.map(r5).join(",")}&${cond}${cond === "any" ? "" : "=" + pct}`); } catch (e) { /* file:// may refuse */ }
+  } else {
+    const lat = Number($("#lat").value), lon = Number($("#lon").value);
+    if (!isFinite(lat) || !isFinite(lon) || $("#lat").value === "" || $("#lon").value === "" || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+      $("#status").textContent = "Give a latitude (−90 to 90) and a longitude (−180 to 180), or tap the map."; return;
+    }
+    setPoint(lat, lon, false);
+    q = {lat, lon: ((lon + 540) % 360) - 180};
+  }
+  PLACE = q;
   ASK++;
   PENDING.clear();
   for (const k of Object.keys(RESULTS)) delete RESULTS[k];
-  $("#status").textContent = `Searching at ${lat.toFixed(4)}, ${lon.toFixed(4)}${f || t ? ` from ${f || "the start"} to ${t || "today"}` : ""}…`;
+  $("#status").textContent = `Searching ${q.box ? boxText(q.box) : `at ${q.lat.toFixed(4)}, ${q.lon.toFixed(4)}`}${f || t ? ` from ${f || "the start"} to ${t || "today"}` : ""}…`;
   renderAll();
   ON.forEach(runSensor);
 }
@@ -755,13 +1020,78 @@ L.control.layers({"Map": osm, "Imagery": esri}).addTo(map);
 let marker = null, foot = null;
 function setPoint(lat, lon, search = true) {
   lon = ((lon + 540) % 360) - 180;  // the map wraps: keep −180…180
-  POINT = {lat, lon};
   $("#lat").value = lat.toFixed(5); $("#lon").value = lon.toFixed(5);
-  if (marker) marker.setLatLng([lat, lon]); else marker = L.marker([lat, lon]).addTo(map);
+  if (marker) marker.setLatLng([lat, lon]); else marker = L.marker([lat, lon]);
+  if (MODE === "point") marker.addTo(map);
   try { history.replaceState(null, "", `#${lat.toFixed(5)},${lon.toFixed(5)}`); } catch (e) { /* file:// may refuse */ }
   if (search) searchAll();
 }
-map.on("click", e => setPoint(e.latlng.lat, e.latlng.lng));
+
+// ── the box: two taps on the map (one corner, then the opposite one), or its edges typed ─────
+const accent = () => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#1f5fbf";
+let corner = null, cornerMark = null, boxLayer = null;
+function cancelCorner() {
+  corner = null;
+  if (cornerMark) { cornerMark.remove(); cornerMark = null; }
+}
+function showBox(b) {
+  const bounds = L.latLngBounds([b[1], b[0]], [b[3], b[2]]);
+  if (boxLayer) boxLayer.setBounds(bounds);
+  else boxLayer = L.rectangle(bounds, {color: accent(), weight: 2, dashArray: "6 5", fill: false, interactive: false});
+  if (MODE === "box") boxLayer.addTo(map);
+  map.invalidateSize();  // the map's size as laid out now (at load it can be read before the page settles)
+  const px = map.latLngToContainerPoint(bounds.getNorthEast()).distanceTo(map.latLngToContainerPoint(bounds.getSouthWest()));
+  if (!map.getBounds().contains(bounds) || px < 60) map.fitBounds(bounds, {padding: [24, 24]});  // off screen, or too small to see
+  store.set("sarsearch.box", b);
+}
+function setBoxEdges(b) { ["#bw", "#bs", "#be", "#bn"].forEach((s, i) => { $(s).value = r5(b[i]); }); }
+function boxCorner(ll) {
+  if (!corner) {
+    corner = ll;
+    cornerMark = L.layerGroup([L.circleMarker(ll, {radius: 5, color: accent(), weight: 2, fillOpacity: 0.6, interactive: false}),
+                               L.rectangle(L.latLngBounds(ll, ll), {color: accent(), weight: 1.5, dashArray: "4 4", fillOpacity: 0.06, interactive: false})]).addTo(map);
+    $("#status").textContent = "Now tap the opposite corner of the box (Esc starts again).";
+    return;
+  }
+  const a = corner;
+  cancelCorner();
+  let w = Math.min(a.lng, ll.lng), e = Math.max(a.lng, ll.lng);
+  const shift = 360 * Math.round((w + e) / 2 / 360);  // the map wraps: the box's middle back to −180…180
+  w -= shift; e -= shift;
+  setBoxEdges([w, Math.min(a.lat, ll.lat), e, Math.max(a.lat, ll.lat)]);
+  searchAll();
+}
+map.on("click", e => MODE === "box" ? boxCorner(e.latlng) : setPoint(e.latlng.lat, e.latlng.lng));
+map.on("mousemove", e => {  // the box follows the pointer between the two taps (a phone has no pointer: the dot shows the first)
+  if (corner && cornerMark) cornerMark.eachLayer(l => { if (l.setBounds) l.setBounds(L.latLngBounds(corner, e.latlng)); });
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && corner) { cancelCorner(); $("#status").textContent = "Tap one corner of the box on the map, then the opposite corner."; } });
+function setMode(m, search = true) {
+  MODE = m === "box" ? "box" : "point";
+  store.set("sarsearch.mode", MODE);
+  $("#m-point").setAttribute("aria-pressed", MODE === "point"); $("#m-box").setAttribute("aria-pressed", MODE === "box");
+  $("#point-row").hidden = MODE !== "point"; $("#box-row").hidden = MODE !== "box";
+  cancelCorner();
+  map.getContainer().classList.toggle("drawing", MODE === "box");
+  if (MODE === "box") map.doubleClickZoom.disable(); else map.doubleClickZoom.enable();  // two quick taps are two corners
+  if (marker) { if (MODE === "point") marker.addTo(map); else marker.remove(); }
+  if (boxLayer) { if (MODE === "box") boxLayer.addTo(map); else boxLayer.remove(); }
+  if (foot) { map.removeLayer(foot); foot = null; }
+  if (!search) return;
+  if (MODE === "box" ? typeof readBox() !== "string" : $("#lat").value !== "" && $("#lon").value !== "") { searchAll(); return; }
+  PLACE = null; ASK++; PENDING.clear();
+  for (const k of Object.keys(RESULTS)) delete RESULTS[k];
+  renderAll();
+  $("#status").textContent = MODE === "box" ? "Tap one corner of the box on the map, then the opposite corner, or type its edges." : "Tap the map, or type a latitude and longitude.";
+}
+function condChanged(switched) {  // each condition keeps its own percent
+  const c = $("#cond").value;
+  if (switched) { COND.cond = c; $("#pct").value = COND.pct[c] ?? ""; }
+  else if (c !== "any") COND.pct[c] = Number($("#pct").value);
+  $("#pct").disabled = c === "any";
+  store.set("sarsearch.cond", COND);
+  if (PLACE && PLACE.box) searchAll();
+}
 function showFoot(k, i) {
   const r = (RESULTS[k] || {}).rows && RESULTS[k].rows[i];
   if (foot) { map.removeLayer(foot); foot = null; }
@@ -770,13 +1100,22 @@ function showFoot(k, i) {
 
 // ── start ───────────────────────────────────────────────────────────────────────────────────
 (async function start() {
-  try { if (sessionStorage.getItem("sarsearch.maap")) { $("#maap-token").value = sessionStorage.getItem("sarsearch.maap"); $("#maap-keep").checked = true; } } catch (e) { /* none */ }
-  const keepTok = () => { try { if ($("#maap-keep").checked) sessionStorage.setItem("sarsearch.maap", $("#maap-token").value); else sessionStorage.removeItem("sarsearch.maap"); } catch (e) { /* none */ } };
-  $("#maap-keep").addEventListener("change", keepTok);
-  $("#maap-token").addEventListener("change", keepTok);
   sensorChips(); renderAll();
+  $("#cond").value = COND.cond; $("#pct").value = COND.pct[COND.cond] ?? ""; $("#pct").disabled = COND.cond === "any";
+  const kept = store.get("sarsearch.box", null);
+  if (Array.isArray(kept) && kept.length === 4) setBoxEdges(kept);
+  // #lat,lon opens a point; #box=w,s,e,n&inside=80 (or &covers=90, &any) opens a box
   const m = /^#(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(location.hash);
-  if (m) { const lat = Number(m[1]), lon = Number(m[2]); map.setView([lat, lon], 8); setPoint(lat, lon); }
+  const mb = /^#box=(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)(?:&(inside|covers|any)(?:=(\d+(?:\.\d+)?))?)?$/.exec(location.hash);
+  if (mb) {
+    setBoxEdges(mb.slice(1, 5).map(Number));
+    if (mb[5]) { $("#cond").value = COND.cond = mb[5]; if (mb[6]) COND.pct[mb[5]] = Number(mb[6]); $("#pct").value = COND.pct[mb[5]] ?? ""; $("#pct").disabled = mb[5] === "any"; }
+    MODE = "box";
+  } else if (m) MODE = "point";
+  setMode(MODE, false);
+  if (mb) searchAll();
+  else if (m) { const lat = Number(m[1]), lon = Number(m[2]); map.setView([lat, lon], 8); setPoint(lat, lon); }
+  else if (MODE === "box") $("#status").textContent = "Tap one corner of the box on the map, then the opposite corner, or type its edges.";
 })();
 </script>
 </body>

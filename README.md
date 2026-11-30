@@ -20,10 +20,15 @@ Code from the SAR mosaic work may be added here later.
 Tap a place on the map: the newest images over it from Sentinel-1, Sentinel-2, NISAR, BIOMASS,
 Landsat 8/9, MODIS/VIIRS and SWOT, each with its quick look, footprint and download links. `…/search/#45.5,-73.6` opens it on a place.
 
+Or draw a box (two taps) and keep only the images that lie at least X % inside it, or the passes that
+cover at least Y % of it (a pass's frames, tiles or bursts over the box joined); every result shows
+both shares. `…/search/#box=-74.2,45.3,-73.4,45.8&covers=90` opens a box search.
+
 It is one HTML file (`search/index.html`) and runs entirely in the browser: each archive is asked
 directly, nothing runs on a server, and nothing is installed. Some downloads ask for the archive's
 own login: NASA Earthdata (Sentinel-1, NISAR, SWOT, MODIS/VIIRS) opens its sign-in page; BIOMASS
-needs an ESA MAAP token pasted in the page, which goes only to ESA.
+files are a manual download on ESA's MAAP Explorer (the page links it and names the product).
+Nothing is typed into the page itself.
 
 - **RCM** is experimental: EODMS's ordering service does not accept requests from web pages, so the
   page reads RCM from EODMS's STAC catalogue (which was down when the page was written) and orders
