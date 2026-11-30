@@ -143,7 +143,7 @@ input.edge { width: 78px; }
       <p><b>NASA Earthdata</b> (Sentinel-1, NISAR, SWOT, MODIS/VIIRS files): nothing to enter here. The first download opens NASA's own sign-in page; sign in there once (a free account at <a href="https://urs.earthdata.nasa.gov/" target="_blank" rel="noopener">urs.earthdata.nasa.gov</a>).</p>
       <p><b>Sentinel-2, Landsat</b>: open files, no login (Landsat links are signed by Microsoft's free token service as you open them).</p>
       <p><b>ESA MAAP</b> (BIOMASS files): a <b>manual download</b> on ESA's own site. ESA serves the files only to a browser signed in on its pages, and lets no other site use that sign-in, so this page asks for nothing: each BIOMASS result links the <a href="https://explorer.maap.eo.esa.int/" target="_blank" rel="noopener">ESA MAAP Explorer ↗</a> and names the product to look up there (“copy name”). Sign in on the Explorer with a free ESA EO Sign In account. Quick looks and STAC items open here without it.</p>
-      <p><b>EODMS</b> (RCM): this page can list RCM images only through EODMS's STAC catalogue, and cannot order. EODMS's ordering service refuses web pages, so order on <a href="https://www.eodms-sgdot.nrcan-rncan.gc.ca/index-en.html" target="_blank" rel="noopener">the EODMS website</a>.</p>
+      <p><b>EODMS</b> (RCM): not available on this page for now. Search and order RCM on <a href="https://www.eodms-sgdot.nrcan-rncan.gc.ca/index-en.html" target="_blank" rel="noopener">the EODMS website</a>.</p>
     </details>
 
     <div id="status" class="muted small">Tap the map, or type a latitude and longitude.</div>
@@ -160,8 +160,8 @@ input.edge { width: 78px; }
 // A point search over several image archives, run by the browser alone (ported from a
 // server-side version). Every provider below answered a web page on another site when checked
 // (2026-11-27). EODMS's RAPI did not (no CORS header, preflight refused), so RCM is read from
-// EODMS's STAC catalogue, which was unavailable (503) when this was written: that part is
-// untested and says so when it fails.
+// EODMS's STAC catalogue: that part is untested, and when it gets no answer the page says RCM
+// is not available for now.
 // ═════════════════════════════════════════════════════════════════════════════════════════════
 const ASF = "https://api.daac.asf.alaska.edu/services/search/param";
 const EARTH_SEARCH = "https://earth-search.aws.element84.com/v1/search";
@@ -794,17 +794,17 @@ SENSORS.swot = {name: "SWOT (water heights, Ka-band)", colour: "#4338ca", async 
 }};
 
 // RCM (EODMS STAC): EXPERIMENTAL. EODMS's search service (RAPI) does not answer web pages; its
-// STAC catalogue does (CORS: *) but was unavailable when this page was written, so the
-// collection is found by name and the item fields read the STAC way, untested against it.
+// STAC catalogue does (CORS: *), so the collection is found by name and the item fields read
+// the STAC way, untested against it.
 let EODMS_COLLECTIONS = null;
 const RCM_MODES = [["SCLN", "SCLN"], ["SCSD", "SCSD"], ["SC100", "SC100"], ["SC50", "SC50"], ["SC30", "SC30"], ["16M", "16M"], ["5M", "5M"], ["3M", "3M"], ["QP", "QP"], ["FSL", "FSL"]];
 SENSORS.rcm = {name: "RCM (C-band, EODMS)", colour: "#7b4fd0", async search(q, n, flt) {
   if (!EODMS_COLLECTIONS) {
     let d;
     try { d = await getJSON(`${EODMS_STAC}/collections`, {}, 30000); }
-    catch (e) { throw new Error(`EODMS itself works, but this page cannot read it: EODMS's search service (the one its website and scripts use) does not let web pages on other sites read its answers, and its STAC catalogue, which would, is not answering (503 since 2026-11-27). Search and order RCM on the EODMS website.`); }
+    catch (e) { throw new Error(`RCM is not available on this page for now. Search and order RCM on the EODMS website.`); }
     EODMS_COLLECTIONS = (d.collections || []).map(c => c.id).filter(id => /rcm/i.test(id) && !/ard/i.test(id));
-    if (!EODMS_COLLECTIONS.length) throw new Error("EODMS's STAC catalogue lists no RCM collection");
+    if (!EODMS_COLLECTIONS.length) throw new Error("RCM is not available on this page for now. Search and order RCM on the EODMS website.");
   }
   const types = pick(flt, "rcm", "type");
   return widening("rcm", n, !!flt, async (start, end, ctx) => {
@@ -915,7 +915,7 @@ function sectionHtml(k) {
   let h = `<div class="sec-head"><span class="sw" style="background:${s.colour}"></span>${esc(s.name)}`
     + (FILTERS[k] ? ` <button type="button" class="fbtn" aria-expanded="${open}" onclick="fltToggle('${k}')">${open ? "▴" : "▾"} ${esc(fltSummary(k))}</button>` : "") + `</div>`;
   if (open) h += fltPanel(k);
-  if (k === "rcm") h += `<div class="muted small">Experimental: read from EODMS's STAC catalogue; order on <a href="${EODMS_SITE}" target="_blank" rel="noopener">the EODMS website</a>. ${RCM_CREDIT}</div>`;
+  if (k === "rcm") h += `<div class="muted small">Not available on this page for now: search and order RCM on <a href="${EODMS_SITE}" target="_blank" rel="noopener">the EODMS website</a>. ${RCM_CREDIT}</div>`;
   if (!PLACE) return h;
   if (!v || v.loading) return h + `<div class="muted small">searching…</div>`;
   if (v.error) return h + `<div class="err small">${esc(v.error)}</div>`;

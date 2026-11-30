@@ -30,9 +30,8 @@ own login: NASA Earthdata (Sentinel-1, NISAR, SWOT, MODIS/VIIRS) opens its sign-
 files are a manual download on ESA's MAAP Explorer (the page links it and names the product).
 Nothing is typed into the page itself.
 
-- **RCM** is experimental: EODMS's ordering service does not accept requests from web pages, so the
-  page reads RCM from EODMS's STAC catalogue (which was down when the page was written) and orders
-  are placed on the [EODMS website](https://www.eodms-sgdot.nrcan-rncan.gc.ca/index-en.html).
+- **RCM** is not available on the page for now: search and order RCM on the
+  [EODMS website](https://www.eodms-sgdot.nrcan-rncan.gc.ca/index-en.html).
 - **BIOMASS does not image North America or Europe** (its radar is switched off there); the page
   says so rather than "nothing found".
 
