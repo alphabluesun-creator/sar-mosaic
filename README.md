@@ -43,6 +43,15 @@ Nothing is typed into the page itself.
 - **BIOMASS does not image North America or Europe** (its radar is switched off there); the page
   says so rather than "nothing found".
 
+## 🛰 Orbit Rescue: https://alphabluesun-creator.github.io/sar-mosaic/orbit-rescue/
+
+A small orbital mechanics game. A rocket launches a satellite, but its upper stage shuts down early and
+leaves it in the wrong orbit: turn the satellite, fire its engine and use time warp to park it on the
+dotted target orbit, 2,000 km up. Three missions (too slow, wrong angle, too fast), real Newtonian
+gravity, and a flight director that gives hints. Keyboard or on-screen buttons; works on a phone.
+
+It is one HTML file (`orbit-rescue/index.html`) and runs entirely in the browser.
+
 ## Credits
 
 - RADARSAT Constellation Mission Imagery © Government of Canada (2026). RADARSAT is an official mark of the
@@ -52,3 +61,4 @@ Nothing is typed into the page itself.
 - The image search draws each provider's own quick looks and links its files: Copernicus Sentinel data
   (ESA), BIOMASS (ESA), NISAR (NASA/ISRO, ASF DAAC), SWOT (NASA/CNES, PO.DAAC), MODIS/VIIRS (NASA GIBS),
   Landsat (USGS, via Microsoft Planetary Computer), RCM (credit above). Base maps © OpenStreetMap contributors and Esri. Not endorsed by any of these providers.
+- Orbit Rescue's Earth by day and by night: NASA Blue Marble and Black Marble imagery.
