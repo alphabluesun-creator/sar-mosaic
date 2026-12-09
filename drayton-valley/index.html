@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A radar pass over Drayton Valley, Alberta</title>
+<meta name="description" content="A RADARSAT Constellation Mission satellite on its own orbit over a 3D Earth: the radar switches on before sunrise and images Drayton Valley, Alberta, 11 November 2026.">
+<style>
+  :root {
+    --bg: #f7f7f5; --surface: #ffffff; --ink: #16181d; --muted: #555b66; --line: #e2e3e0;
+    --accent: #1d4ed8; --credit: #6b7078;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111317; --surface: #191c21; --ink: #eceef1; --muted: #a8aeb8; --line: #2a2e35;
+            --accent: #8fb0ff; --credit: #8d939c; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 40px 16px 56px; }
+  h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 10px; }
+  .lede { color: var(--muted); max-width: 46rem; margin: 0 0 28px; }
+  .key { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 36px; padding: 12px 14px;
+         background: var(--surface); border: 1px solid var(--line); border-radius: 10px; font-size: .93rem; }
+  .key b { font-weight: 600; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  article { background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+            overflow: hidden; margin: 0 0 32px; }
+  video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+  .body { padding: 16px 18px 18px; }
+  h2 { font-size: 1.2rem; margin: 0 0 6px; }
+  .body p { margin: 0 0 10px; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; margin: 0 0 12px; font-size: .93rem; }
+  dt { color: var(--muted); }
+  dd { margin: 0; }
+  .credit { color: var(--credit); font-size: .82rem; margin: 10px 0 0; }
+  a { color: var(--accent); }
+  footer { color: var(--muted); font-size: .88rem; border-top: 1px solid var(--line); padding-top: 18px; }
+  @media (max-width: 560px) {
+    h1 { font-size: 1.5rem; }
+    dl { grid-template-columns: 1fr; }
+    dt { margin-top: 6px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>A radar pass over Drayton Valley, Alberta</h1>
+  <p class="lede">A RADARSAT Constellation Mission (RCM) satellite on its own orbit around a 3D Earth. Its radar
+  switches on before sunrise, lights a strip of ground to the right of its track with its own signal, and the
+  view then zooms slowly onto the picture it made of Drayton Valley.</p>
+
+  <div class="key" aria-label="Radar colours">
+    <span><b>Radar colours</b> (m-chi decomposition of compact polarimetry):</span>
+    <span><i class="sw" style="background:#e0b020"></i>yellow-red: double bounce (buildings, structures)</span>
+    <span><i class="sw" style="background:#3aa845"></i>green: volume (forest, vegetation)</span>
+    <span><i class="sw" style="background:#2546c8"></i>blue: surface (water, bare fields)</span>
+  </div>
+
+  <article>
+    <video controls playsinline preload="metadata" poster="../posters/radar-orbit-drayton-valley-2026-11.jpg">
+      <source src="../videos/radar-orbit-drayton-valley-2026-11.mp4" type="video/mp4">
+    </video>
+    <div class="body">
+      <h2>From orbit to the town</h2>
+      <p>The orbit is the image's own: the satellite's position and speed recorded with the image, carried a
+      few minutes either side. The sun is where it was at that minute, so the ground is still in the dark while
+      the satellite, higher up, is already in sunlight. The strip painted on the globe is the radar image itself,
+      each place appearing at the moment the radar saw it.</p>
+      <dl>
+        <dt>Radar</dt><dd>RCM-1, 11 November 2026, 06:51 local (13:51 UTC, before sunrise), compact polarimetry, 30 m, descending pass, looking right</dd>
+        <dt>Orbit</dt><dd>Dawn-dusk, about 600 km up</dd>
+        <dt>Illustrative</dt><dd>The satellite model, the look of the beam and the camera; RCM's real satellites are close in size, not in detail</dd>
+      </dl>
+      <a href="../videos/radar-orbit-drayton-valley-2026-11.mp4" download>Download (29 MB, MP4, 46 s)</a>
+      <p class="credit">RADARSAT Constellation Mission Imagery © Government of Canada (2026). RADARSAT is an official
+      mark of the Canadian Space Agency. Earth: NASA Earth Observatory, Blue Marble Next Generation.</p>
+    </div>
+  </article>
+
+  <footer>
+    <p>RCM imagery is used under the
+    <a href="https://www.asc-csa.gc.ca/eng/satellites/radarsat/access-to-data/public-user-license-agreement.asp">RADARSAT
+    Constellation Mission Public User License Agreement</a>. Not endorsed by the Canadian Space Agency or NASA.</p>
+    <p><a href="../">More radar videos: Québec, radar and optical side by side</a></p>
+  </footer>
+</main>
+</body>
+</html>

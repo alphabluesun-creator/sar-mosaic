@@ -43,6 +43,12 @@ Nothing is typed into the page itself.
 - **BIOMASS does not image North America or Europe** (its radar is switched off there); the page
   says so rather than "nothing found".
 
+## 📡 A radar pass over Drayton Valley: https://alphabluesun-creator.github.io/sar-mosaic/drayton-valley/
+
+A RADARSAT Constellation Mission satellite on its own orbit around a 3D Earth: the radar switches on
+before sunrise and images Drayton Valley, Alberta, then the view zooms onto the picture
+(RCM-1, 11 November 2026; [the video on its own](https://alphabluesun-creator.github.io/sar-mosaic/videos/radar-orbit-drayton-valley-2026-11.mp4), 46 s).
+
 ## 🛰 Orbit Rescue: https://alphabluesun-creator.github.io/sar-mosaic/orbit-rescue/
 
 A small orbital mechanics game. A rocket launches a satellite, but its upper stage shuts down early and
@@ -61,4 +67,5 @@ It is one HTML file (`orbit-rescue/index.html`) and runs entirely in the browser
 - The image search draws each provider's own quick looks and links its files: Copernicus Sentinel data
   (ESA), BIOMASS (ESA), NISAR (NASA/ISRO, ASF DAAC), SWOT (NASA/CNES, PO.DAAC), MODIS/VIIRS (NASA GIBS),
   Landsat (USGS, via Microsoft Planetary Computer), RCM (credit above). Base maps © OpenStreetMap contributors and Esri. Not endorsed by any of these providers.
+- The Drayton Valley video's Earth: NASA Earth Observatory, Blue Marble Next Generation.
 - Orbit Rescue's Earth by day and by night: NASA Blue Marble and Black Marble imagery.
